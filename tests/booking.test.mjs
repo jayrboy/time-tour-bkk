@@ -189,7 +189,7 @@ test(
     assert.equal(changed.body.row.notificationLocale, "en-GB");
     assert.equal(changed.body.row.scheduleVersion, 1);
     assert.equal(
-      (await db.collection("uatReservations").findOne({ ref })).events.length,
+      (await db.collection("reservations").findOne({ ref })).events.length,
       1,
     );
     assert.equal(
@@ -221,7 +221,7 @@ test(
     const _id = digest(token),
       developer = "ttbStaff=" + (await staffToken(token));
     await db
-      .collection("uatStaffSessions")
+      .collection("staffSessions")
       .insertOne({ _id, id: "developer", expiresAt });
     assert.equal((await post("adminList", {}, developer)).status, 403);
     const { seedAdmin } = await import("../app/server/admin-credentials.ts");
@@ -293,15 +293,15 @@ test(
       createdAt: now,
       locale: "th-TH",
     };
-    await db.collection("uatBookings").insertOne({ ...legacy, count: 0 });
+    await db.collection("bookings").insertOne({ ...legacy, count: 0 });
     await db
-      .collection("uatBookings")
+      .collection("bookings")
       .createIndex({ date: 1 }, { unique: true });
 
     await t.test(
       "old records survive, continue to lock inventory and load once",
       async () => {
-        const migrations = db.collection("uatMigrations");
+        const migrations = db.collection("migrations");
         const fresh = () =>
           new BookingStore(
             db,
@@ -311,7 +311,7 @@ test(
         await assert.rejects(store.rows(), { name: "ZodError" });
         assert.equal(await migrations.countDocuments(), 0);
         await db
-          .collection("uatBookings")
+          .collection("bookings")
           .updateOne({ ref: legacy.ref }, { $set: { count: legacy.count } });
         const [[row], parallel] = await Promise.all([
           store.rows({ owner: a }),
@@ -324,7 +324,7 @@ test(
         assert.equal(row.events[0]?.event, "BOOKING_CONFIRMED");
         assert.deepEqual(row.events[0].at, legacy.createdAt);
         assert.equal((await quote(a, { date: legacy.date })).available, false);
-        await db.collection("uatBookings").insertOne({
+        await db.collection("bookings").insertOne({
           ...legacy,
           ref: "TTB-LATE-001",
           key: randomUUID(),
@@ -339,10 +339,10 @@ test(
         assert.equal(rows.length, 1);
         assert.equal(rows[0].ref, legacy.ref);
         assert.equal(
-          commands.some(([, name]) => name === "uatBookings"),
+          commands.some(([, name]) => name === "bookings"),
           false,
         );
-        for (const target of ["uatReservations", "uatQuotes"])
+        for (const target of ["reservations", "quotes"])
           assert.ok(
             commands.some(
               ([op, name]) => op === "createIndexes" && name === target,
@@ -352,11 +352,11 @@ test(
         if (hello.setName || hello.msg === "isdbgrid")
           assert.ok(
             commands.some(
-              ([op, name]) => op === "update" && name === "uatVehicles",
+              ([op, name]) => op === "update" && name === "vehicles",
             ),
           );
         assert.equal(
-          (await db.collection("uatBookings").findOne({ ref: legacy.ref }))
+          (await db.collection("bookings").findOne({ ref: legacy.ref }))
             .date,
           legacy.date,
         );
@@ -520,27 +520,27 @@ test(
         const trip = { date: "2027-01-26" };
         const q = await quote(a, trip);
         const before = await db
-          .collection("uatVehicles")
+          .collection("vehicles")
           .findOne({ _id: "car1" });
         await db.command({
-          collMod: "uatReservations",
+          collMod: "reservations",
           validator: { date: { $ne: trip.date } },
         });
         try {
           await assert.rejects(book(a, q.quoteId), { code: 121 });
           assert.deepEqual(
-            await db.collection("uatVehicles").findOne({ _id: "car1" }),
+            await db.collection("vehicles").findOne({ _id: "car1" }),
             before,
           );
           assert.equal((await quote(a, trip)).available, true);
           assert.equal(
             await db
-              .collection("uatReservations")
+              .collection("reservations")
               .countDocuments({ date: trip.date }),
             0,
           );
         } finally {
-          await db.command({ collMod: "uatReservations", validator: {} });
+          await db.command({ collMod: "reservations", validator: {} });
         }
       },
     );

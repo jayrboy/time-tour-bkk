@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "../../server/db";
+import { environment } from "../../server/hosting";
 import { staff, rateLimit, guestId } from "../../server/auth";
 import { settings } from "../../server/settings";
 import { guestRows, preview } from "../../server/booking";
@@ -314,7 +315,7 @@ export async function POST(req: NextRequest) {
           action: "chat." + action.op,
           target: room._id,
           createdAt: instant(),
-          environment: "UAT",
+          environment,
           team: patch.team ?? room.team,
           ...(action.op === "transfer" ? { reason: action.reason } : {}),
         });

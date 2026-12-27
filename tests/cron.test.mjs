@@ -108,7 +108,7 @@ test(
       },
       "WEB",
     );
-    const jobs = db.collection("uatDeliveries");
+    const jobs = db.collection("deliveries");
     assert.equal((await cron()).status, 401);
     assert.equal(await jobs.countDocuments({ ref: row.ref }), 0);
     for (const response of await Promise.all([cron(header), cron(header)])) {

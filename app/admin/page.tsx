@@ -54,7 +54,7 @@ const pages = [
 function Workspace() {
   const {
     lang,
-    session: { user },
+    session: { user, environment },
     t,
     notify,
   } = useAdmin();
@@ -145,7 +145,7 @@ function Workspace() {
       </aside>
       <section className="work">
         <small>
-          UAT / {user.id} · {user.role}
+          {environment} / {user.id} · {user.role}
         </small>
         <h1>{active[1 + lang]}</h1>
         {panels[tab] ?? <SettingsPanel key={tab} area={tab} />}
@@ -252,7 +252,7 @@ export default function Admin() {
             }
           }}
         >
-          <small>TimeTourBKK · UAT</small>
+          <small>TimeTourBKK</small>
           <h1>{t("Staff sign in", "เข้าสู่ระบบเจ้าหน้าที่")}</h1>
           <TextField
             autoComplete="username"

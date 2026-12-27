@@ -495,7 +495,7 @@ export default function Passenger({
               </IconButton>
             )}
             <b id="tt-dialog-title">
-              TimeTourBKK <span>· {t("Test booking", "จองทดสอบ")}</span>
+              TimeTourBKK <span>· {t("Sample itinerary", "โปรแกรมตัวอย่าง")}</span>
             </b>
           </div>
           <div>

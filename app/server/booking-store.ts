@@ -186,9 +186,9 @@ export class BookingStore {
     now = () => new Date(),
   ) {
     this.db = db;
-    this.bookings = db.collection("uatReservations");
-    this.blocks = db.collection("uatReservations");
-    this.quotes = db.collection("uatQuotes");
+    this.bookings = db.collection("reservations");
+    this.blocks = db.collection("reservations");
+    this.quotes = db.collection("quotes");
     this.policy = policy;
     this.now = now;
   }
@@ -199,6 +199,7 @@ export class BookingStore {
     }));
   }
   private async prepare() {
+    await this.db.client.connect();
     const hello = await this.db.command({ hello: 1 });
     this.transactional = !!hello.setName || hello.msg === "isdbgrid";
     await this.bookings.createIndexes([
@@ -216,20 +217,25 @@ export class BookingStore {
     await this.quotes.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
     if (this.transactional)
       await this.db
-        .collection<{ _id: string; scheduleVersion: number }>("uatVehicles")
+        .collection<{ _id: string; scheduleVersion: number }>("vehicles")
         .updateOne(
           { _id: "car1" },
           { $setOnInsert: { scheduleVersion: 0 } },
           { upsert: true },
         );
     const migrations = this.db.collection<{ _id: string; completedAt: Date }>(
-      "uatMigrations",
+      "migrations",
     );
-    const migration = { _id: "uatBookings-to-uatReservations-v1" };
-    if (await migrations.findOne(migration)) return;
+    const migration = { _id: "bookings-to-reservations-v1" };
+    if (
+      await migrations.findOne({
+        _id: { $in: [migration._id, "uatBookings-to-uatReservations-v1"] },
+      })
+    )
+      return;
     // Keep the original data and its unique date index intact. Import only missing
     // references so a restart cannot overwrite subsequent edits or cancellations.
-    for await (const old of this.db.collection("uatBookings").find({})) {
+    for await (const old of this.db.collection("bookings").find({})) {
       const choice = selection({
         trip: old.trip,
         date: old.date,
@@ -314,7 +320,7 @@ export class BookingStore {
     return this.db.client.withSession((session) =>
       session.withTransaction(async () => {
         await this.db
-          .collection<{ _id: string; scheduleVersion: number }>("uatVehicles")
+          .collection<{ _id: string; scheduleVersion: number }>("vehicles")
           .updateOne(
             { _id: "car1" },
             { $inc: { scheduleVersion: 1 } },
@@ -370,7 +376,7 @@ export class BookingStore {
     const now = this.now();
     const end = dayAfter(choice.date, 30);
     const busy = await this.db
-      .collection("uatReservations")
+      .collection("reservations")
       .find(
         {
           date: { $gte: choice.date, $lte: end },

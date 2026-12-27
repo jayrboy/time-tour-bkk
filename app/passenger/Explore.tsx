@@ -401,8 +401,8 @@ export default function Explore({
         <footer className="tt-foot">
           <span>
             {t(
-              "UAT · Sample itineraries and illustrative photos. Test bookings only.",
-              "UAT · โปรแกรมและภาพประกอบตัวอย่าง สำหรับทดสอบการจองเท่านั้น",
+              "Sample itineraries and illustrative photos. Email delivery is simulated.",
+              "โปรแกรมและภาพประกอบเป็นตัวอย่าง ระบบจำลองการส่งอีเมล",
             )}
           </span>
           <a href="#top">

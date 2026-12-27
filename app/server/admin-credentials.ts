@@ -26,7 +26,7 @@ function derive(password: string, salt: string) {
 
 export async function verifyAdmin(db: Db, password: string) {
   const row = await db
-    .collection<AdminCredential>("uatAccess")
+    .collection<AdminCredential>("access")
     .findOne(
       { _id: "admin", role: "admin", enabled: true },
       { projection: { passwordHash: 1, credentialVersion: 1 } },
@@ -45,7 +45,7 @@ export async function verifyAdmin(db: Db, password: string) {
 export async function seedAdmin(db: Db, password: string, rotate = false) {
   if (!password?.trim() || password.length < 12 || password.length > 160)
     throw Error("TTB_ADMIN_PASSWORD must contain 12 to 160 characters.");
-  const access = db.collection<AdminCredential>("uatAccess");
+  const access = db.collection<AdminCredential>("access");
   const id = { _id: "admin" };
   if (!rotate && (await access.findOne(id, { projection: { _id: 1 } })))
     return "unchanged";
@@ -68,7 +68,7 @@ export async function seedAdmin(db: Db, password: string, rotate = false) {
   if (!result.upsertedCount && !result.modifiedCount) return "unchanged";
   // Version checks also invalidate sessions created concurrently with a password change.
   await db
-    .collection("uatStaffSessions")
+    .collection("staffSessions")
     .deleteMany({ id: "admin", credentialVersion: { $ne: credentialVersion } });
   return result.upsertedCount ? "created" : "rotated";
 }

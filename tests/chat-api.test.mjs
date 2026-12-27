@@ -53,7 +53,7 @@ test(
     };
     async function actor(id) {
       const token = randomUUID();
-      await db.collection("uatStaffSessions").insertOne({
+      await db.collection("staffSessions").insertOne({
         _id: digest(token),
         id,
         expiresAt: new Date(Date.now() + 60000),
@@ -89,8 +89,8 @@ test(
     assert.equal((await post(unrelated, question)).status, 403);
     assert.equal((await get(unrelated)).status, 200);
     assert.equal((await (await get(unrelated)).json()).room, null);
-    assert.equal(await db.collection("uatReservations").countDocuments({}), 0);
-    assert.equal(await db.collection("uatQuotes").countDocuments({}), 0);
+    assert.equal(await db.collection("reservations").countDocuments({}), 0);
+    assert.equal(await db.collection("quotes").countDocuments({}), 0);
 
     const handoff = {
       op: "handoff",
@@ -141,7 +141,7 @@ test(
     };
     assert.equal((await post(other, reply)).status, 403);
     const account = race[0].ok ? "staff" : "staff2";
-    const access = db.collection("uatAccess");
+    const access = db.collection("access");
     await access.insertOne({ _id: account, role: "viewer", enabled: true });
     assert.equal((await post(winner, reply)).status, 403);
     assert.equal((await get(winner, "?staff=1&room=" + room)).status, 403);
@@ -210,7 +210,7 @@ test(
       200,
     );
     await db
-      .collection("uatConfigVersions")
+      .collection("configVersions")
       .insertOne({ _id: 2, values: { ...defaults, ai: false } });
     assert.equal(
       (await post(guest, { ...question, key: randomUUID() })).status,
@@ -221,7 +221,7 @@ test(
       200,
     );
     await db
-      .collection("uatConfigVersions")
+      .collection("configVersions")
       .insertOne({ _id: 3, values: { ...defaults, chat: false } });
     assert.equal(
       (await post(guest, { ...support, key: randomUUID() })).status,

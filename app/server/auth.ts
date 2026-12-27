@@ -1,17 +1,18 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { db } from "./db";
+import { environment } from "./hosting";
 import { verifyAdmin } from "./admin-credentials";
 import type { Account, Role } from "../platform";
 import { SignJWT, jwtVerify } from "jose";
 import { z } from "zod";
 
 type Audience = "passenger" | "staff";
-const issuer = "TimeTourBKK:UAT";
+const issuer = "TimeTourBKK:" + environment;
 export const lifetime = { passenger: 30 * 86400, staff: 8 * 3600 };
 function signingKey() {
   const key = process.env.TTB_JWT_SECRET;
-  if (!key || key.length < 32) throw Error("Missing UAT session configuration");
+  if (!key || key.length < 32) throw Error("Missing session configuration");
   return new TextEncoder().encode(key);
 }
 function sign(subject: string, audience: Audience) {
@@ -58,13 +59,13 @@ const sessions = db.collection<{
   id: string;
   expiresAt: Date;
   credentialVersion?: string;
-}>("uatStaffSessions");
+}>("staffSessions");
 const access = db.collection<{
   _id: string;
   role: Role;
   enabled: boolean;
   credentialVersion?: string;
-}>("uatAccess");
+}>("access");
 export const digest = (s: string) =>
   createHash("sha256").update(s).digest("hex");
 export async function grants(owner: string): Promise<string[]> {
@@ -73,9 +74,10 @@ export async function grants(owner: string): Promise<string[]> {
     .distinct("ref", { owner, expiresAt: { $gt: new Date() } });
 }
 export async function rateLimit(scope: string, limit: number, seconds: number) {
+  await db.client.connect();
   const now = Date.now();
   const bucket = db.collection<{ _id: string; n: number; expiresAt: Date }>(
-    "uatLimits",
+    "limits",
   );
   await bucket.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
   const counter = await bucket.findOneAndUpdate(
@@ -155,6 +157,7 @@ async function sessionKey(req: NextRequest) {
 export async function staff(req: NextRequest) {
   const key = await sessionKey(req);
   if (!key) return null;
+  await db.client.connect();
   const session = await sessions.findOne({
     _id: key,
     expiresAt: { $gt: new Date() },

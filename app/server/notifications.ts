@@ -40,8 +40,8 @@ type Delivery = {
   html?: string;
   recipientId?: string;
 };
-const jobs = db.collection<Delivery>("uatDeliveries");
-const reads = db.collection<{ _id: string; at: Date }>("uatReads");
+const jobs = db.collection<Delivery>("deliveries");
+const reads = db.collection<{ _id: string; at: Date }>("reads");
 const news = db.collection<{
   _id: string;
   headline: string[];
@@ -52,7 +52,7 @@ const news = db.collection<{
   pinned: boolean;
   enabled: boolean;
   actor: string;
-}>("uatNews");
+}>("news");
 export const listNews = () =>
   news.find({}).sort({ startsAt: -1 }).limit(100).toArray();
 export async function publishNews(input: unknown, user: Account) {

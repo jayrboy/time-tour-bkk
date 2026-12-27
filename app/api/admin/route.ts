@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { login, logout, staff, users, setRole } from "../../server/auth";
 import { db } from "../../server/db";
-import { secureRequest } from "../../server/hosting";
+import { environment, secureRequest } from "../../server/hosting";
 import {
   allowed,
   current,
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
     if (
       !body ||
       typeof body.action !== "string" ||
-      (body.environment !== undefined && body.environment !== "UAT")
+      (body.environment !== undefined && body.environment !== environment)
     )
       return denied();
     const { action } = body;
@@ -68,8 +68,7 @@ export async function POST(req: NextRequest) {
     if (!user) return json({ error: "LOGIN" }, 401);
     const admin = user.role === "admin";
     const canEdit = allowed(user.role);
-    if (action === "session")
-      return json({ user, environment: "UAT", canEdit });
+    if (action === "session") return json({ user, environment, canEdit });
     if (action === "notices")
       return json({ items: await staffNotices(user, lang) });
     if (action === "read") {
@@ -89,7 +88,7 @@ export async function POST(req: NextRequest) {
     if (action === "history" && user.role !== "staff") {
       const logs = await audit
         .find(
-          { environment: "UAT" },
+          { environment },
           { projection: { actor: 1, action: 1, target: 1, createdAt: 1 } },
         )
         .sort({ createdAt: -1 })
@@ -106,9 +105,9 @@ export async function POST(req: NextRequest) {
       await db.command({ ping: 1 });
       return json({
         latency: Math.round(performance.now() - start),
-        environment: "UAT",
+        environment,
         email: "mock-email · SIMULATE",
-        ai: "UAT",
+        ai: "Rules-based",
       });
     }
     if (!admin) return denied();
@@ -147,7 +146,7 @@ export async function POST(req: NextRequest) {
       actor: user.id,
       action,
       target,
-      environment: "UAT",
+      environment,
       createdAt: new Date(),
     });
     return json({ ok: true });

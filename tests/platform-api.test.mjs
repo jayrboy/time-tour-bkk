@@ -174,7 +174,7 @@ test(
       "Web confirmation is visible immediately",
     );
     assert.match(immediate.items[0].body, /07:00/);
-    const jobs = db.collection("uatDeliveries");
+    const jobs = db.collection("deliveries");
     await Promise.all([processNotifications(), processNotifications()]);
     assert.equal(await jobs.countDocuments({ ref }), 2);
     const reminder = new Date(date + "T06:00:00+07:00");
@@ -193,7 +193,7 @@ test(
     const request = { ref, email, mode: "recover" };
     assert.equal((await post(inbox, guest, "request", request)).status, 200);
     const challenge = await db
-      .collection("uatVerificationMailbox")
+      .collection("verificationMailbox")
       .findOne({ ref });
     const code = challenge.body.match(/\d{6}/)[0];
     const verify = () => post(inbox, guest, "verify", { ...request, code });
@@ -209,7 +209,7 @@ test(
     const payload = { ref, mode: "change", email: "new@example.invalid" };
     await post(inbox, guest, "request", payload);
     const changed = await db
-      .collection("uatVerificationMailbox")
+      .collection("verificationMailbox")
       .findOne({ to: payload.email });
     assert.equal(
       (
@@ -223,13 +223,13 @@ test(
     await post(admin, a, "logout");
     assert.equal((await post(admin, a, "session")).status, 401);
     assert.equal(
-      (await db.collection("uatReservations").findOne({ ref })).email,
+      (await db.collection("reservations").findOne({ ref })).email,
       payload.email,
     );
     const codeRequest = { ref, email: payload.email, mode: "recover" };
     await post(inbox, owner, "request", codeRequest);
     await db
-      .collection("uatCodes")
+      .collection("codes")
       .updateMany({}, { $set: { expiresAt: new Date(0) } });
     assert.equal(
       (await post(inbox, owner, "verify", { ...codeRequest, code: "123456" }))

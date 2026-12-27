@@ -33,7 +33,7 @@ test(
     process.env.TTB_ADMIN_PASSWORD = password;
     assert.equal(await login("admin", password), null);
     const { seedAdmin } = await import("../app/server/admin-credentials.ts");
-    const access = db.collection("uatAccess");
+    const access = db.collection("access");
     await assert.rejects(seedAdmin(db, ""));
     assert.equal(await seedAdmin(db, password), "created");
     const record = await access.findOne({ _id: "admin" });

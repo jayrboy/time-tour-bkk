@@ -104,10 +104,10 @@ export default function Inbox({ lang, onTrips, onChat }: Props) {
   const label = t("Notifications", "การแจ้งเตือน");
   const messages: Record<string, string> = {
     REQUESTED: t(
-      "If the details match, a code is available for 10 minutes in the UAT test mailbox.",
-      "หากข้อมูลตรงกัน รหัสในกล่องอีเมลจำลอง UAT จะใช้ได้ 10 นาที",
+      "If the details match, a code is available for 10 minutes in the simulated mailbox. No email is sent.",
+      "หากข้อมูลตรงกัน รหัสในกล่องอีเมลจำลองจะใช้ได้ 10 นาที ระบบไม่ส่งอีเมลจริง",
     ),
-    RESENT: t("A new test email was queued.", "สร้างอีเมลจำลองใหม่แล้ว"),
+    RESENT: t("A simulated email was queued.", "สร้างอีเมลจำลองใหม่แล้ว"),
     CODE: t("Incorrect or expired code", "รหัสไม่ถูกต้องหรือหมดอายุ"),
     LIMIT: t(
       "Too many attempts. Try again later.",
@@ -206,7 +206,7 @@ export default function Inbox({ lang, onTrips, onChat }: Props) {
                     {t("Verify a new email", "ยืนยันอีเมลใหม่")}
                   </MenuItem>
                   <MenuItem value="resend" disabled={!data.refs.length}>
-                    {t("Resend test email", "ส่งอีเมลจำลองซ้ำ")}
+                    {t("Resend simulated email", "ส่งอีเมลจำลองซ้ำ")}
                   </MenuItem>
                 </TextField>
                 <TextField
@@ -266,7 +266,7 @@ export default function Inbox({ lang, onTrips, onChat }: Props) {
                     ? t("Resend", "ส่งซ้ำ")
                     : requested
                       ? t("Verify", "ยืนยัน")
-                      : t("Request test code", "ขอรหัสทดสอบ")}
+                      : t("Request simulated code", "ขอรหัสผ่านอีเมลจำลอง")}
                 </Button>
                 {requested && (
                   <Button

@@ -6,7 +6,11 @@ import {
   useContext,
 } from "react";
 import type { Account } from "../platform";
-export type Session = { user: Account; canEdit: string[] };
+export type Session = {
+  user: Account;
+  canEdit: string[];
+  environment: "Production" | "UAT";
+};
 export type Translate = (a: string, b: string) => string;
 export const AdminContext = createContext<{
   lang: number;

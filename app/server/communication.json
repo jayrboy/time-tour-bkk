@@ -1,7 +1,6 @@
 {
   "schemaVersion": 3,
   "project": "TimeTourBKK",
-  "environment": "UAT",
   "simulationOnly": true,
   "timeZone": "Asia/Bangkok",
   "defaultLocale": "en-GB",

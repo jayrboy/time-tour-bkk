@@ -63,7 +63,12 @@ function Editor({
   const patch = Object.fromEntries(
     changes.map((k) => [k, v[k as keyof Values]]),
   );
-  const payload = { version: active._id, patch, reason, environment: "UAT" };
+  const payload = {
+    version: active._id,
+    patch,
+    reason,
+    environment: session.environment,
+  };
   function edit(values: Partial<Values>) {
     set({ ...v, ...values });
     confirmPublish(false);
@@ -147,7 +152,7 @@ function Editor({
     <>
       <div className="panel">
         <small>
-          UAT · v{active._id} · {active.actor}{" "}
+          {session.environment} · v{active._id} · {active.actor}{" "}
           {active._id > 1 && localTime(active.createdAt, lang)}
         </small>
         {draft && (
@@ -211,7 +216,7 @@ function Editor({
             )}
             <TextField
               select
-              label={t("UAT email simulation", "จำลองการส่งอีเมล")}
+              label={t("Email simulation", "จำลองการส่งอีเมล")}
               value={v.simulation}
               onChange={(e) =>
                 edit({ simulation: e.target.value as Values["simulation"] })
@@ -353,8 +358,8 @@ function Editor({
         {confirm && (
           <Alert severity="warning">
             {t(
-              "Publish these changes to UAT now?",
-              "เผยแพร่การแก้ไขทั้งหมดไปยัง UAT ตอนนี้หรือไม่",
+              `Publish these changes to ${session.environment} now?`,
+              `เผยแพร่การแก้ไขทั้งหมดไปยัง ${session.environment} ตอนนี้หรือไม่`,
             )}
           </Alert>
         )}

@@ -1584,7 +1584,7 @@
     break-inside: avoid;
   }
   .tt-receipt:before {
-    content: "TimeTourBKK · UAT";
+    content: "TimeTourBKK";
     font-size: 18px;
     font-weight: 700;
   }

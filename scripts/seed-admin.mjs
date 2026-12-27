@@ -20,7 +20,7 @@ try {
   );
   console.log(
     (values.remote ? "remote " : "local ") +
-      "timetourbkk.uatAccess admin " +
+      "timetourbkk.access admin " +
       result,
   );
 } catch {

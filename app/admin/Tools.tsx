@@ -382,7 +382,7 @@ export function Deliveries() {
   );
 }
 export function Access() {
-  const { t } = useAdmin();
+  const { t, session } = useAdmin();
   const { data, refresh } = useResource<{
     items: (Account & { disabled?: boolean })[];
   }>("accounts");
@@ -410,7 +410,7 @@ export function Access() {
               select
               disabled={a.id === "admin"}
               defaultValue={a.role}
-              label={t("UAT role", "บทบาท UAT")}
+              label={t("Role", "บทบาท") + " · " + session.environment}
             >
               {roles.map((r) => (
                 <MenuItem key={r} value={r}>
@@ -497,12 +497,13 @@ export function History() {
                   if (
                     window.confirm(
                       t(
-                        "Restore settings within your role as a new revision?",
-                        "คืนค่าเฉพาะที่มีสิทธิ์เป็นรุ่นใหม่หรือไม่",
+                        `Restore the settings you can edit as a new revision in ${session.environment}?`,
+                        `คืนค่าเฉพาะที่มีสิทธิ์เป็นรุ่นใหม่ใน ${session.environment} หรือไม่`,
                       ),
                     )
                   )
                     save("rollback", {
+                      environment: session.environment,
                       source: r._id,
                       version: data.rows[0]._id,
                       reason,
@@ -523,7 +524,7 @@ export function History() {
   );
 }
 export function Integrations() {
-  const { notify, t } = useAdmin();
+  const { notify, t, session } = useAdmin();
   const [status, setStatus] = useState<{
     latency: number;
     email: string;
@@ -537,7 +538,10 @@ export function Integrations() {
           api<NonNullable<typeof status>>("ping").then(setStatus).catch(notify)
         }
       >
-        {t("Check UAT connection", "ตรวจการเชื่อมต่อ UAT")}
+        {t(
+          `Check ${session.environment} connection`,
+          `ตรวจการเชื่อมต่อ ${session.environment}`,
+        )}
       </Button>
       {status && (
         <Alert severity="success">

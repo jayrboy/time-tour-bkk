@@ -16,7 +16,7 @@ const codes = db.collection<{
   hash: string;
   expiresAt: Date;
   remaining: number;
-}>("uatCodes");
+}>("codes");
 const reply = (value: object, status = 200) => Response.json(value, { status });
 export async function POST(req: NextRequest) {
   if (!req.headers.get("content-type")?.startsWith("application/json"))
@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
       if (r) {
         const code = String(randomInt(100000, 1000000));
         const expiresAt = new Date(Date.now() + 600000);
-        const mail = db.collection("uatVerificationMailbox");
+        const mail = db.collection("verificationMailbox");
         await Promise.all(
           [mail, codes].map((c) =>
             c.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),

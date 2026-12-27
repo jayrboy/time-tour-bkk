@@ -1,4 +1,31 @@
-import { MongoClient } from "mongodb";
+import {
+  MongoClient,
+  MongoNetworkError,
+  MongoServerError,
+  MongoServerSelectionError,
+  MongoTopologyClosedError,
+} from "mongodb";
+
+// Log only fixed categories. Driver error messages can contain server addresses.
+export function databaseIssue(error: unknown) {
+  if (error instanceof MongoServerError) {
+    if (error.code === 18 || error.code === 8000) return "authentication";
+    if (error.code === 13) return "permissions";
+    return "server-error";
+  }
+  if (error instanceof MongoTopologyClosedError) return "connection-closed";
+  if (error instanceof Error) {
+    const cause = error.cause instanceof Error ? error.cause.message : "";
+    const message = error.message + " " + cause;
+    if (/querySrv|ENOTFOUND|ECONNREFUSED.*DNS|EAI_AGAIN/i.test(message))
+      return "dns";
+    if (/TLS|SSL|certificate/i.test(message)) return "tls";
+    if (/ECONNRESET|ECONNREFUSED|ETIMEDOUT/i.test(message)) return "network";
+  }
+  if (error instanceof MongoServerSelectionError) return "server-selection";
+  if (error instanceof MongoNetworkError) return "network";
+  return "unavailable";
+}
 
 const localUri = "mongodb://localhost:27017/timetourbkk";
 const loopback = (host: string) =>

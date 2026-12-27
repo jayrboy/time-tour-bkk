@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { db } from "./db";
+import { environment } from "./hosting";
+import { databaseIssue } from "./mongo-config";
 import { trips } from "../trips";
 import { renderTemplate, type Account } from "../platform";
 import config from "./communication.json";
@@ -72,19 +74,22 @@ const initial: Revision = {
   _id: 1,
   values: defaults,
   actor: "system",
-  reason: "UAT",
+  reason: environment,
   createdAt: new Date(0),
   changes: [],
 };
-const versions = db.collection<Revision>("uatConfigVersions");
+const versions = db.collection<Revision>("configVersions");
 const drafts = db.collection<{
   _id: string;
   version: number;
   patch: Partial<Values>;
   reason: string;
-}>("uatDrafts");
-export const current = async () =>
-  (await versions.findOne({}, { sort: { _id: -1 } })) ?? initial;
+}>("drafts");
+export const current = async () => {
+  // Explicit connect recovers a reused client after a failed initial handshake.
+  await db.client.connect();
+  return (await versions.findOne({}, { sort: { _id: -1 } })) ?? initial;
+};
 export async function history() {
   const rows = await versions
     .find({}, { projection: { values: 0 } })
@@ -127,7 +132,8 @@ export async function getPublicConfig() {
   try {
     const { values, _id } = await current();
     return { ...visible(values, _id), offline: false };
-  } catch {
+  } catch (error) {
+    console.error("Public settings read failed:", databaseIssue(error));
     return { ...visible(defaults, 1), offline: true };
   }
 }

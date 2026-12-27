@@ -24,7 +24,7 @@ function startWorker(processNotifications: () => Promise<void>) {
     try {
       await processNotifications();
     } catch {
-      console.warn("UAT notification processing unavailable; will retry.");
+      console.warn("Notification processing unavailable; will retry.");
     } finally {
       running = false;
     }

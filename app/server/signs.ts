@@ -3,7 +3,7 @@ import config from "./communication.json";
 import type { Sign } from "../platform";
 import { z } from "zod";
 import { trips } from "../trips";
-const signs = db.collection<Sign & { _id: string }>("uatSigns");
+const signs = db.collection<Sign & { _id: string }>("signs");
 const seeds = config.qr.examples.map((s) => ({
   code: s.code,
   enabled: s.enabled,

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { secureRequest } from "../../server/hosting";
+import { environment, secureRequest } from "../../server/hosting";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
     return reply({ error: "INVALID" }, 413);
   try {
     const data = bodySchema.parse(await req.json().catch(() => null));
-    if (data.environment !== undefined && data.environment !== "UAT")
+    if (data.environment !== undefined && data.environment !== environment)
       return reply({ error: "FORBIDDEN" }, 403);
     const { action } = data;
     const key = req.headers.get("Idempotency-Key") ?? data.key;

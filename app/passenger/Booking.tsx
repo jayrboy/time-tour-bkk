@@ -308,8 +308,8 @@ export function Detail({
       <Included lang={lang} />
       <p className="tt-note">
         {t(
-          "Look for your trip reminder in Notifications and by email on the travel day. This test site simulates email delivery.",
-          "ดูการเตือนวันเดินทางได้ในกล่องแจ้งเตือนและทางอีเมล ระบบทดสอบจำลองการส่งอีเมล",
+          "Check Notifications on your travel day for a reminder. Email delivery is simulated.",
+          "ดูการเตือนวันเดินทางได้ในกล่องแจ้งเตือน ระบบจำลองการส่งอีเมล",
         )}
       </p>
       {config.chat && (
@@ -439,8 +439,8 @@ export function Checkout({
             tried && invalid.email
               ? t("Enter a valid email address.", "กรุณากรอกอีเมลให้ถูกต้อง")
               : t(
-                  "We’ll send your booking details and trip reminder here. Email is simulated in UAT.",
-                  "เราจะส่งข้อมูลการจองและการเตือนวันเดินทางไปที่อีเมลนี้ ในระบบทดสอบจะจำลองการส่ง",
+                  "Use this email to identify your booking. Delivery is simulated, so check Notifications for trip details.",
+                  "ใช้อีเมลนี้เพื่อยืนยันการจอง ระบบจำลองการส่งอีเมล โปรดดูรายละเอียดทริปในกล่องแจ้งเตือน",
                 )
           }
         />
@@ -482,8 +482,8 @@ export function Checkout({
             />
           }
           label={t(
-            "I agree to the trip terms and understand this is a test booking.",
-            "ฉันยอมรับเงื่อนไขทริปและเข้าใจว่านี่เป็นการจองทดสอบ",
+            "I agree to the trip terms and understand that itineraries are examples and email delivery is simulated.",
+            "ฉันยอมรับเงื่อนไขทริปและเข้าใจว่าโปรแกรมเป็นตัวอย่างและระบบจำลองการส่งอีเมล",
           )}
         />
         {tried && invalid.accepted && (
@@ -573,8 +573,8 @@ export function Receipt({
           <p>
             <b>{t("Payment pending", "ยังไม่ได้ชำระเงิน")}</b> ·{" "}
             {t(
-              "Test booking only. No payment is required. Contact the team about payment instructions.",
-              "จองทดสอบเท่านั้น ไม่ต้องชำระเงิน สอบถามวิธีชำระเงินกับเจ้าหน้าที่",
+              "No online payment was collected. Contact the team for payment instructions.",
+              "ระบบไม่ได้เรียกเก็บเงินออนไลน์ โปรดสอบถามวิธีชำระเงินกับเจ้าหน้าที่",
             )}
           </p>
           <p>
