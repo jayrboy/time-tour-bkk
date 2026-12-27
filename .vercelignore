@@ -1,0 +1,14 @@
+.env
+.env.*
+*.pem
+*.key
+*.log
+*.tsbuildinfo
+.next
+node_modules
+coverage
+tests
+.git
+.vercel
+scripts/seed-admin.mjs
+scripts/setup-uat.mjs

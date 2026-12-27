@@ -1,0 +1,745 @@
+{
+  "schemaVersion": 3,
+  "project": "TimeTourBKK",
+  "environment": "UAT",
+  "simulationOnly": true,
+  "timeZone": "Asia/Bangkok",
+  "defaultLocale": "en-GB",
+  "supportedLocales": [
+    "en-GB",
+    "th-TH"
+  ],
+  "fallbackLocale": "en-GB",
+  "resolution": {
+    "booker": "BOOKING_NOTIFICATION_LOCALE",
+    "staff": "STAFF_PREFERENCE",
+    "roomOwner": "ROOM_OWNER_PREFERENCE",
+    "sendOnlyOneLocalePerChannel": true
+  },
+  "features": {
+    "tripReminders": true,
+    "adminNotifications": true,
+    "qrEntry": true,
+    "passengerChat": true,
+    "aiAutoReply": true,
+    "staffHandoff": true
+  },
+  "channels": {
+    "IN_APP": {
+      "enabled": true,
+      "persistUnread": true
+    },
+    "EMAIL": {
+      "enabled": true,
+      "transport": "HTTPS_API",
+      "deliveryMode": "SIMULATE",
+      "providerProfile": "mock-email",
+      "suggestedLiveProfile": "resend-free",
+      "senderProfile": "demo-sender",
+      "fromName": "TimeTourBKK",
+      "fromAddress": "booking@example.invalid",
+      "replyTo": "support@example.invalid",
+      "requireVerifiedSenderDomainForLive": true,
+      "allowLiveInUAT": false,
+      "autoFailover": false,
+      "bodyFormats": [
+        "TEXT",
+        "HTML"
+      ],
+      "layout": "TRANSACTIONAL_MOBILE_V1",
+      "maxRetries": 2,
+      "retryDelaySeconds": [
+        60,
+        180
+      ],
+      "retryOnlyKnownFailures": true,
+      "suppressOnPermanentBounce": true,
+      "suppressOnComplaint": true,
+      "quotaAlertPercent": 80,
+      "onQuotaExceeded": "KEEP_IN_APP_AND_ALERT_STAFF",
+      "neverSendReminderAfterMeeting": true,
+      "providerProfiles": {
+        "mock-email": {
+          "provider": "MOCK",
+          "simulationOnly": true
+        },
+        "resend-free": {
+          "provider": "RESEND",
+          "enabled": false,
+          "apiKeyEnv": "RESEND_API_KEY",
+          "webhookSecretEnv": "RESEND_WEBHOOK_SECRET",
+          "webhookPath": "/api/webhooks/email/resend",
+          "dailyQuota": 100,
+          "monthlyQuota": 3000,
+          "dayBoundary": "UTC",
+          "idempotencyKeySource": "notificationJobId"
+        },
+        "mailjet-free": {
+          "provider": "MAILJET",
+          "enabled": false,
+          "apiKeyEnv": "MAILJET_API_KEY",
+          "apiSecretEnv": "MAILJET_API_SECRET",
+          "dailyQuota": 200,
+          "monthlyQuota": 6000
+        },
+        "brevo-free": {
+          "provider": "BREVO",
+          "enabled": false,
+          "apiKeyEnv": "BREVO_API_KEY",
+          "dailyQuota": 300,
+          "stopBeforeProviderQueue": true
+        }
+      }
+    }
+  },
+  "tripReminder": {
+    "recipient": "BOOKER",
+    "channels": [
+      "IN_APP",
+      "EMAIL"
+    ],
+    "bookingStatus": "CONFIRMED",
+    "anchor": "BOOKING_MEETING_AT",
+    "scheduleMode": "MINUTES_BEFORE",
+    "leadMinutes": 60,
+    "sameLocalDayOnly": true,
+    "ifConfirmedInReminderWindow": "MERGE_IN_CONFIRMATION",
+    "ifMeetingTimeReached": "SKIP",
+    "ifCancelled": "CANCEL_PENDING",
+    "ifRescheduled": "REPLACE_PENDING_AND_NOTIFY_CHANGE",
+    "deduplicationFields": [
+      "bookingId",
+      "scheduleRevision",
+      "event",
+      "recipientId",
+      "channel"
+    ]
+  },
+  "bookerEvents": {
+    "BOOKING_CONFIRMED": [
+      "IN_APP",
+      "EMAIL"
+    ],
+    "BOOKING_CHANGED": [
+      "IN_APP",
+      "EMAIL"
+    ],
+    "BOOKING_CANCELLED": [
+      "IN_APP",
+      "EMAIL"
+    ],
+    "TRIP_DAY": [
+      "IN_APP",
+      "EMAIL"
+    ]
+  },
+  "templatePreviewData": {
+    "en-GB": {
+      "tourName": "Ayutthaya day trip",
+      "bookingRef": "TTB-DEMO-001",
+      "tripDate": "15 Jan 2027",
+      "meetingTime": "07:00",
+      "departureTime": "07:30",
+      "meetingPoint": "Bangkok pickup point",
+      "passengerCount": 3,
+      "headline": "New meeting point for morning departures",
+      "queueName": "Tour support",
+      "requestedTime": "10:05"
+    },
+    "th-TH": {
+      "tourName": "อยุธยา 1 วัน",
+      "bookingRef": "TTB-DEMO-001",
+      "tripDate": "15 ม.ค. 2570",
+      "meetingTime": "07:00",
+      "departureTime": "07:30",
+      "meetingPoint": "จุดรับกรุงเทพฯ",
+      "passengerCount": 3,
+      "headline": "อัปเดตจุดนัดพบสำหรับรอบเช้า",
+      "queueName": "บริการทัวร์",
+      "requestedTime": "10:05"
+    }
+  },
+  "adminInbox": {
+    "channel": "IN_APP",
+    "unreadPerAccount": true,
+    "filterByTeam": true,
+    "events": [
+      {
+        "event": "BOOKING_CONFIRMED",
+        "permission": "booking.read",
+        "destination": "ADMIN_BOOKING"
+      },
+      {
+        "event": "BOOKING_CHANGED",
+        "permission": "booking.read",
+        "destination": "ADMIN_BOOKING"
+      },
+      {
+        "event": "BOOKING_CANCELLED",
+        "permission": "booking.read",
+        "destination": "ADMIN_BOOKING"
+      },
+      {
+        "event": "NEWS_PUBLISHED",
+        "permission": "news.read",
+        "destination": "ADMIN_NEWS"
+      },
+      {
+        "event": "CHAT_WAITING",
+        "permission": "chat.claim",
+        "destination": "STAFF_QUEUE"
+      },
+      {
+        "event": "CHAT_MESSAGE",
+        "permission": "chat.reply",
+        "destination": "ASSIGNED_ROOM"
+      },
+      {
+        "event": "EMAIL_FAILED",
+        "permission": "notifications.review",
+        "destination": "DELIVERY_LOG"
+      }
+    ]
+  },
+  "announcements": {
+    "defaultAudience": "STAFF",
+    "requireTargetRoles": true,
+    "publishPermission": "news.publish",
+    "allowScheduling": true,
+    "allowPin": true,
+    "allowExpiry": true
+  },
+  "templates": [
+    {
+      "event": "TRIP_DAY",
+      "audience": "BOOKER",
+      "channel": "IN_APP",
+      "version": 2,
+      "title": "Your trip today · {{tourName}}",
+      "body": "Meet at {{meetingPoint}} at {{meetingTime}} on {{tripDate}}. Departure is at {{departureTime}}. All times are Bangkok time (UTC+7).",
+      "actions": [
+        "MY_TRIP",
+        "MEETING_MAP",
+        "STAFF_CHAT"
+      ],
+      "locale": "en-GB"
+    },
+    {
+      "event": "TRIP_DAY",
+      "audience": "BOOKER",
+      "channel": "IN_APP",
+      "version": 2,
+      "title": "วันนี้ไป {{tourName}}",
+      "body": "นัดพบวันที่ {{tripDate}} เวลา {{meetingTime}} น. ที่{{meetingPoint}} รถออก {{departureTime}} น. ตามเวลาประเทศไทย (UTC+7)",
+      "actions": [
+        "MY_TRIP",
+        "MEETING_MAP",
+        "STAFF_CHAT"
+      ],
+      "locale": "th-TH"
+    },
+    {
+      "event": "TRIP_DAY",
+      "audience": "BOOKER",
+      "channel": "EMAIL",
+      "version": 2,
+      "body": "Please meet at {{meetingPoint}} at {{meetingTime}} on {{tripDate}}. Your vehicle leaves at {{departureTime}}. All times are Bangkok time (UTC+7).\n\nBooking reference: {{bookingRef}}\nOpen your trip to check the map or contact our team.",
+      "locale": "en-GB",
+      "subject": "Your trip today · {{tourName}} · {{tripDate}}",
+      "actions": [
+        "MY_TRIP",
+        "MEETING_MAP",
+        "STAFF_CHAT"
+      ]
+    },
+    {
+      "event": "TRIP_DAY",
+      "audience": "BOOKER",
+      "channel": "EMAIL",
+      "version": 2,
+      "body": "นัดพบที่{{meetingPoint}} เวลา {{meetingTime}} น. วันที่ {{tripDate}} รถออกเวลา {{departureTime}} น. ทุกเวลาเป็นเวลาประเทศไทย (UTC+7)\n\nเลขจอง {{bookingRef}}\nเปิดรายละเอียดทริปเพื่อดูแผนที่หรือติดต่อเจ้าหน้าที่",
+      "locale": "th-TH",
+      "subject": "เตือนการเดินทางวันนี้ · {{tourName}} · {{tripDate}}",
+      "actions": [
+        "MY_TRIP",
+        "MEETING_MAP",
+        "STAFF_CHAT"
+      ]
+    },
+    {
+      "event": "BOOKING_CONFIRMED",
+      "audience": "BOOKER",
+      "channel": "IN_APP",
+      "version": 2,
+      "title": "Booking confirmed",
+      "body": "{{tourName}} on {{tripDate}}. Meet at {{meetingPoint}} at {{meetingTime}}. Departure at {{departureTime}}. All times are Bangkok time (UTC+7).",
+      "actions": [
+        "MY_TRIP",
+        "MEETING_MAP"
+      ],
+      "locale": "en-GB"
+    },
+    {
+      "event": "BOOKING_CONFIRMED",
+      "audience": "BOOKER",
+      "channel": "IN_APP",
+      "version": 2,
+      "title": "ยืนยันการจองแล้ว",
+      "body": "{{tourName}} วันที่ {{tripDate}} นัด {{meetingTime}} น. ที่{{meetingPoint}} รถออก {{departureTime}} น. ตามเวลาประเทศไทย (UTC+7)",
+      "actions": [
+        "MY_TRIP",
+        "MEETING_MAP"
+      ],
+      "locale": "th-TH"
+    },
+    {
+      "event": "BOOKING_CONFIRMED",
+      "audience": "BOOKER",
+      "channel": "EMAIL",
+      "version": 2,
+      "body": "Your booking is confirmed.\nPassengers: {{passengerCount}}\n\nBooking reference: {{bookingRef}}\nMeeting point: {{meetingPoint}}\nMeeting time: {{meetingTime}} on {{tripDate}}\nDeparture: {{departureTime}}\nAll times are Bangkok time (UTC+7).\n\nOpen your booking for the full itinerary and payment details.",
+      "locale": "en-GB",
+      "subject": "Booking confirmed · {{tourName}} · {{tripDate}}",
+      "actions": [
+        "MY_TRIP",
+        "MEETING_MAP",
+        "STAFF_CHAT"
+      ]
+    },
+    {
+      "event": "BOOKING_CONFIRMED",
+      "audience": "BOOKER",
+      "channel": "EMAIL",
+      "version": 2,
+      "body": "ยืนยันการจองสำหรับผู้โดยสาร {{passengerCount}} คนแล้ว\n\nเลขจอง {{bookingRef}}\nจุดนัดพบ {{meetingPoint}}\nนัดเวลา {{meetingTime}} น. วันที่ {{tripDate}}\nรถออกเวลา {{departureTime}} น.\nทุกเวลาเป็นเวลาประเทศไทย (UTC+7)\n\nเปิดรายการจองเพื่อดูโปรแกรมและข้อมูลการชำระเงิน",
+      "locale": "th-TH",
+      "subject": "ยืนยันการจองแล้ว · {{tourName}} · {{tripDate}}",
+      "actions": [
+        "MY_TRIP",
+        "MEETING_MAP",
+        "STAFF_CHAT"
+      ]
+    },
+    {
+      "event": "BOOKING_CHANGED",
+      "audience": "BOOKER",
+      "channel": "IN_APP",
+      "version": 2,
+      "title": "Your trip has changed",
+      "body": "New meeting details for {{tripDate}}: {{meetingPoint}} at {{meetingTime}}. Departure at {{departureTime}}. All times are Bangkok time (UTC+7).",
+      "actions": [
+        "MY_TRIP",
+        "STAFF_CHAT"
+      ],
+      "locale": "en-GB"
+    },
+    {
+      "event": "BOOKING_CHANGED",
+      "audience": "BOOKER",
+      "channel": "IN_APP",
+      "version": 2,
+      "title": "มีการเปลี่ยนแปลงกำหนดการ",
+      "body": "นัดใหม่ {{tripDate}} เวลา {{meetingTime}} น. ที่{{meetingPoint}} รถออก {{departureTime}} น. ตามเวลาประเทศไทย (UTC+7)",
+      "actions": [
+        "MY_TRIP",
+        "STAFF_CHAT"
+      ],
+      "locale": "th-TH"
+    },
+    {
+      "event": "BOOKING_CHANGED",
+      "audience": "BOOKER",
+      "channel": "EMAIL",
+      "version": 2,
+      "body": "Please use these updated details for booking {{bookingRef}}.\n\nMeet at {{meetingPoint}} at {{meetingTime}} on {{tripDate}}. Departure is at {{departureTime}}. All times are Bangkok time (UTC+7).\n\nOpen your booking for the latest meeting point map.",
+      "locale": "en-GB",
+      "subject": "Updated trip details · {{tourName}} · {{tripDate}}",
+      "actions": [
+        "MY_TRIP",
+        "MEETING_MAP",
+        "STAFF_CHAT"
+      ]
+    },
+    {
+      "event": "BOOKING_CHANGED",
+      "audience": "BOOKER",
+      "channel": "EMAIL",
+      "version": 2,
+      "body": "กรุณาใช้กำหนดการล่าสุดสำหรับเลขจอง {{bookingRef}}\n\nนัดที่{{meetingPoint}} เวลา {{meetingTime}} น. วันที่ {{tripDate}} รถออกเวลา {{departureTime}} น. ทุกเวลาเป็นเวลาประเทศไทย (UTC+7)\n\nเปิดรายการจองเพื่อดูแผนที่จุดนัดพบล่าสุด",
+      "locale": "th-TH",
+      "subject": "กำหนดการเดินทางเปลี่ยนแปลง · {{tourName}} · {{tripDate}}",
+      "actions": [
+        "MY_TRIP",
+        "MEETING_MAP",
+        "STAFF_CHAT"
+      ]
+    },
+    {
+      "event": "BOOKING_CANCELLED",
+      "audience": "BOOKER",
+      "channel": "IN_APP",
+      "version": 1,
+      "title": "Booking cancelled",
+      "body": "Your booking for {{tourName}} on {{tripDate}} has been cancelled.",
+      "actions": [
+        "MY_TRIP",
+        "STAFF_CHAT"
+      ],
+      "locale": "en-GB"
+    },
+    {
+      "event": "BOOKING_CANCELLED",
+      "audience": "BOOKER",
+      "channel": "IN_APP",
+      "version": 1,
+      "title": "ยกเลิกการจองแล้ว",
+      "body": "ยกเลิกทริป {{tourName}} วันที่ {{tripDate}} แล้ว",
+      "actions": [
+        "MY_TRIP",
+        "STAFF_CHAT"
+      ],
+      "locale": "th-TH"
+    },
+    {
+      "event": "BOOKING_CANCELLED",
+      "audience": "BOOKER",
+      "channel": "EMAIL",
+      "version": 2,
+      "body": "Your booking {{bookingRef}} for {{tripDate}} has been cancelled. No further departure reminders will be sent for this booking.\n\nIf you have any questions, contact our team through the website.",
+      "locale": "en-GB",
+      "subject": "Booking cancelled · {{tourName}} · {{tripDate}}",
+      "actions": [
+        "MY_TRIP",
+        "STAFF_CHAT"
+      ]
+    },
+    {
+      "event": "BOOKING_CANCELLED",
+      "audience": "BOOKER",
+      "channel": "EMAIL",
+      "version": 2,
+      "body": "ยกเลิกการจอง {{bookingRef}} สำหรับวันที่ {{tripDate}} แล้ว ระบบจะหยุดส่งข้อความเตือนการเดินทางสำหรับรายการนี้\n\nหากมีคำถาม กรุณาติดต่อเจ้าหน้าที่ผ่านเว็บไซต์",
+      "locale": "th-TH",
+      "subject": "ยกเลิกการจองแล้ว · {{tourName}} · {{tripDate}}",
+      "actions": [
+        "MY_TRIP",
+        "STAFF_CHAT"
+      ]
+    },
+    {
+      "event": "BOOKING_CONFIRMED",
+      "audience": "STAFF",
+      "channel": "IN_APP",
+      "version": 1,
+      "title": "New booking {{bookingRef}}",
+      "body": "{{tourName}} on {{tripDate}} · Passengers: {{passengerCount}}",
+      "locale": "en-GB"
+    },
+    {
+      "event": "BOOKING_CONFIRMED",
+      "audience": "STAFF",
+      "channel": "IN_APP",
+      "version": 1,
+      "title": "มีการจองใหม่ {{bookingRef}}",
+      "body": "{{tourName}} วันที่ {{tripDate}} จำนวน {{passengerCount}} คน",
+      "locale": "th-TH"
+    },
+    {
+      "event": "BOOKING_CHANGED",
+      "audience": "STAFF",
+      "channel": "IN_APP",
+      "version": 1,
+      "title": "Booking updated · {{bookingRef}}",
+      "body": "{{tourName}} · New meeting time: {{tripDate}} at {{meetingTime}}.",
+      "locale": "en-GB"
+    },
+    {
+      "event": "BOOKING_CHANGED",
+      "audience": "STAFF",
+      "channel": "IN_APP",
+      "version": 1,
+      "title": "แก้ไขการจอง {{bookingRef}}",
+      "body": "{{tourName}} นัดใหม่ {{tripDate}} เวลา {{meetingTime}} น.",
+      "locale": "th-TH"
+    },
+    {
+      "event": "BOOKING_CANCELLED",
+      "audience": "STAFF",
+      "channel": "IN_APP",
+      "version": 1,
+      "title": "Booking cancelled · {{bookingRef}}",
+      "body": "{{tourName}} on {{tripDate}}",
+      "locale": "en-GB"
+    },
+    {
+      "event": "BOOKING_CANCELLED",
+      "audience": "STAFF",
+      "channel": "IN_APP",
+      "version": 1,
+      "title": "ยกเลิกการจอง {{bookingRef}}",
+      "body": "{{tourName}} วันที่ {{tripDate}}",
+      "locale": "th-TH"
+    },
+    {
+      "event": "NEWS_PUBLISHED",
+      "audience": "STAFF",
+      "channel": "IN_APP",
+      "version": 1,
+      "title": "New announcement",
+      "body": "{{headline}}",
+      "locale": "en-GB"
+    },
+    {
+      "event": "NEWS_PUBLISHED",
+      "audience": "STAFF",
+      "channel": "IN_APP",
+      "version": 1,
+      "title": "ข่าวสารใหม่",
+      "body": "{{headline}}",
+      "locale": "th-TH"
+    },
+    {
+      "event": "CHAT_WAITING",
+      "audience": "STAFF",
+      "channel": "IN_APP",
+      "version": 1,
+      "title": "A passenger is waiting",
+      "body": "{{queueName}} queue · Waiting since {{requestedTime}}.",
+      "locale": "en-GB"
+    },
+    {
+      "event": "CHAT_WAITING",
+      "audience": "STAFF",
+      "channel": "IN_APP",
+      "version": 1,
+      "title": "มีผู้โดยสารรอเจ้าหน้าที่",
+      "body": "คิว {{queueName}} ตั้งแต่ {{requestedTime}} น.",
+      "locale": "th-TH"
+    },
+    {
+      "event": "CHAT_MESSAGE",
+      "audience": "STAFF",
+      "channel": "IN_APP",
+      "version": 1,
+      "title": "New message in your chat",
+      "body": "Open the conversation to reply.",
+      "locale": "en-GB"
+    },
+    {
+      "event": "CHAT_MESSAGE",
+      "audience": "STAFF",
+      "channel": "IN_APP",
+      "version": 1,
+      "title": "มีข้อความใหม่ในห้องที่คุณดูแล",
+      "body": "เปิดห้องสนทนาเพื่อตอบกลับ",
+      "locale": "th-TH"
+    },
+    {
+      "event": "EMAIL_FAILED",
+      "audience": "STAFF",
+      "channel": "IN_APP",
+      "version": 2,
+      "title": "Email delivery failed",
+      "body": "Check the delivery log for booking {{bookingRef}}.",
+      "locale": "en-GB"
+    },
+    {
+      "event": "EMAIL_FAILED",
+      "audience": "STAFF",
+      "channel": "IN_APP",
+      "version": 2,
+      "title": "ส่งอีเมลไม่สำเร็จ",
+      "body": "ตรวจสอบผลการส่งสำหรับรายการ {{bookingRef}}",
+      "locale": "th-TH"
+    },
+    {
+      "event": "STAFF_REPLIED",
+      "audience": "ROOM_OWNER",
+      "channel": "IN_APP",
+      "version": 1,
+      "title": "A team member replied",
+      "body": "Open your chat to read the message.",
+      "actions": [
+        "MY_CHAT"
+      ],
+      "locale": "en-GB"
+    },
+    {
+      "event": "STAFF_REPLIED",
+      "audience": "ROOM_OWNER",
+      "channel": "IN_APP",
+      "version": 1,
+      "title": "เจ้าหน้าที่ตอบกลับแล้ว",
+      "body": "เปิดห้องสนทนาเพื่ออ่านข้อความ",
+      "actions": [
+        "MY_CHAT"
+      ],
+      "locale": "th-TH"
+    }
+  ],
+  "qr": {
+    "baseUrl": "https://example.invalid",
+    "route": "/q/{code}",
+    "allowedDestinations": [
+      "HOME",
+      "TOURS",
+      "TOUR_DETAIL",
+      "MY_TRIP",
+      "CHAT"
+    ],
+    "fallback": "TOURS",
+    "requireOwnerCheck": [
+      "MY_TRIP",
+      "CHAT"
+    ],
+    "managePermission": "qr.manage",
+    "publishPermission": "qr.publish",
+    "exportFormats": [
+      "PNG",
+      "SVG"
+    ],
+    "examples": [
+      {
+        "code": "lobby-demo",
+        "label": {
+          "en-GB": "Reception desk",
+          "th-TH": "เคาน์เตอร์ต้อนรับ"
+        },
+        "destination": "TOURS",
+        "enabled": true
+      },
+      {
+        "code": "ayutthaya-demo",
+        "label": {
+          "en-GB": "Ayutthaya poster",
+          "th-TH": "โปสเตอร์อยุธยา"
+        },
+        "startsAt": null,
+        "expiresAt": null,
+        "destination": "TOUR_DETAIL",
+        "tourSlug": "ayutthaya-demo",
+        "enabled": true
+      },
+      {
+        "code": "my-trip-demo",
+        "label": {
+          "en-GB": "My trips",
+          "th-TH": "การจองของฉัน"
+        },
+        "destination": "MY_TRIP",
+        "enabled": true
+      },
+      {
+        "code": "contact-demo",
+        "label": {
+          "en-GB": "Contact the team",
+          "th-TH": "ติดต่อเจ้าหน้าที่"
+        },
+        "destination": "CHAT",
+        "enabled": true
+      },
+      {
+        "code": "retired-demo",
+        "label": {
+          "en-GB": "Retired sign",
+          "th-TH": "ป้ายที่เลิกใช้"
+        },
+        "destination": "HOME",
+        "enabled": false
+      }
+    ],
+    "languagePolicy": "SAVED_PREFERENCE_OR_DEFAULT"
+  },
+  "chat": {
+    "initialMode": "BOT",
+    "handoffButton": {
+      "en-GB": "Talk to a team member",
+      "th-TH": "ติดต่อเจ้าหน้าที่"
+    },
+    "staffQueue": "tour-support",
+    "allowGuest": true,
+    "requiredPermissions": {
+      "readQueue": "chat.queue.read",
+      "claim": "chat.claim",
+      "reply": "chat.reply",
+      "transfer": "chat.transfer",
+      "close": "chat.close"
+    },
+    "staffRoles": [
+      "ADMIN",
+      "SUPPORT_AGENT",
+      "SUPPORT_SUPERVISOR"
+    ],
+    "enforceTeamScope": true,
+    "requireAssignedAgentForReply": true,
+    "requirePermissionForEachAction": true,
+    "oneActiveAssignee": true,
+    "pauseBotWhileWaiting": true,
+    "resumeBotOnlyOnExplicitRequest": true,
+    "outsideHours": "LEAVE_MESSAGE",
+    "serviceHours": {
+      "dayNumbering": "ISO_8601",
+      "closedDates": [],
+      "days": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "start": "08:00",
+      "end": "20:00"
+    },
+    "escalateAfterMinutes": 5,
+    "notifyOnReply": [
+      "IN_APP"
+    ],
+    "replyLanguage": "ACTIVE_LOCALE"
+  },
+  "contactPolicy": {
+    "bookingEmailRequired": true,
+    "phoneRequired": false,
+    "requireLocalNumber": false,
+    "confirmAddressAtCheckout": true,
+    "guestCrossDeviceCheck": "ONE_TIME_EMAIL_CODE",
+    "verifyUpdatedAddressBeforeSwitch": true
+  },
+  "emailActions": {
+    "MY_TRIP": {
+      "route": "/my-trips",
+      "en-GB": "View booking",
+      "th-TH": "ดูรายการจอง"
+    },
+    "MEETING_MAP": {
+      "route": "/my-trips",
+      "action": "MEETING_MAP",
+      "en-GB": "View meeting point",
+      "th-TH": "ดูจุดนัดพบ"
+    },
+    "STAFF_CHAT": {
+      "route": "/chat",
+      "en-GB": "Contact our team",
+      "th-TH": "ติดต่อเจ้าหน้าที่"
+    }
+  },
+  "verificationEmail": {
+    "channel": "EMAIL",
+    "separateFromTripNotifications": true,
+    "onlyOnUserRequest": true,
+    "expiresInMinutes": 10,
+    "singleUse": true,
+    "rateLimitRequired": true,
+    "templates": {
+      "en-GB": {
+        "subject": "Your TimeTourBKK verification code",
+        "body": "Your code is {{code}}. It expires in {{minutes}} minutes. Do not share it. If you did not request this code, you can ignore this email."
+      },
+      "th-TH": {
+        "subject": "รหัสยืนยันตัวตน TimeTourBKK",
+        "body": "รหัสของคุณคือ {{code}} ใช้ได้ภายใน {{minutes}} นาที ห้ามแจ้งรหัสแก่ผู้อื่น หากคุณไม่ได้ขอรหัสนี้ให้ข้ามอีเมลฉบับนี้ได้"
+      }
+    }
+  }
+}

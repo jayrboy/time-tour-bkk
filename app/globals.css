@@ -1,26 +1,1591 @@
-@import "tailwindcss";
-
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Passenger pages. Keep element rules local to avoid leaking into staff tools. */
+.tt,
+.tt-calendar,
+.tt-guests,
+.tt-loading {
+  --ink: #113c35;
+  --muted: #5a706a;
+  --green: #00685b;
+  --line: #dce4de;
+  --rust: #ad4826;
+  color: var(--ink);
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
 }
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+.tt *,
+.tt-guests *,
+.tt-calendar * {
+  box-sizing: border-box;
 }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+.tt a {
+  color: inherit;
+  text-decoration: none;
+}
+.tt :where(.tt-plain, .tt-field, select),
+.tt-calendar button:not(.MuiButtonBase-root) {
+  font: inherit;
+  color: inherit;
+  background: none;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.tt :where(button, a, select, input):focus-visible,
+.tt-calendar button:focus-visible {
+  outline: 3px solid #cd773b;
+  outline-offset: 3px;
+}
+.tt :where(button, select, input) {
+  touch-action: manipulation;
+}
+.tt :where(button, a) svg {
+  flex: none;
+}
+.tt a,
+.tt-plain,
+.tt-actions,
+.tt-tools,
+.tt-row,
+.tt-dialog-head > div,
+.tt-logo,
+.tt-place,
+.tt-duration,
+.tt-off,
+.tt-depart,
+.tt-counter,
+.tt-counter > div,
+.tt-price-line,
+.tt-launch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.tt-row,
+.tt-price-line,
+.tt-counter {
+  display: flex;
+  justify-content: space-between;
+}
+.tt-actions {
+  flex-wrap: wrap;
+}
+.tt :where(h1, h2, h3, p) {
+  margin: 0;
+}
+.tt :where(h2) {
+  font-size: clamp(32px, 3vw, 43px);
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+  font-weight: 500;
+  font-family: Georgia, "Times New Roman", serif;
+}
+.tt :where(h3) {
+  font-size: 21px;
+  font-weight: 680;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+}
+.tt[lang="th"] :where(h1, h2, h3, .tt-kicker) {
+  font-family: Tahoma, "Segoe UI", sans-serif;
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+.tt[lang="th"] :where(h2) {
+  font-weight: 650;
+  font-size: clamp(25px, 2.4vw, 36px);
+}
+.tt :where(small, .tt-note),
+.tt-dialog p {
+  font-size: 14px;
+  color: var(--muted);
+}
+.tt .MuiButton-root {
+  padding-inline: 18px;
+}
+.tt .MuiButton-sizeLarge {
+  padding: 13px 22px;
+  font-size: 15px;
+}
+.tt .MuiButton-outlined {
+  border-color: #b7cbc3;
+}
+.tt .MuiToggleButton-root {
+  gap: 7px;
+  line-height: 1.4;
+}
+.tt :where(.tt-plain, .tt-box, .tt-field) {
+  transition:
+    color 0.2s,
+    background 0.2s,
+    border-color 0.2s;
+}
+.tt .tt-link {
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 650;
+  gap: 6px;
+}
+.tt .tt-link:hover {
+  text-decoration: underline;
+}
+.tt-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.tt-loading {
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  font-size: 25px;
+  font-weight: 750;
+}
+.tt-width {
+  max-width: 1230px;
+  width: 89%;
+  margin-inline: auto;
+}
+.tt-header {
+  background: #fffefa;
+}
+.tt-header > .tt-row {
+  height: 76px;
+  gap: 36px;
+}
+.tt-logo b {
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: -1.25px;
+  font-weight: 760;
+}
+.tt-logo svg {
+  color: var(--green);
+}
+.tt-logo span {
+  color: #c45429;
+}
+.tt-header nav {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  gap: 32px;
+}
+.tt-header .tt-plain,
+.tt-dialog-head .tt-plain {
+  font-size: 14px;
+  font-weight: 625;
+  min-height: 41px;
+}
+.tt-header .tt-plain:hover,
+.tt-dialog-head .tt-plain:hover {
+  color: var(--rust);
+}
+.tt-tools {
+  gap: 14px;
+}
+.tt-language {
+  gap: 6px;
+}
+.tt-tools .tt-language {
+  position: relative;
+  padding-left: 21px;
+}
+.tt-tools .tt-language::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 20px;
+  width: 1px;
+  background: var(--line);
+}
+.tt-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #2d544b;
+  color: white;
+}
+.tt-hero > img {
+  object-fit: cover;
+  object-position: 78% 42%;
+  z-index: -2;
+}
+.tt-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(
+      90deg,
+      #092e32c9 0%,
+      #102f2d98 29%,
+      #102f2d24 61%,
+      transparent 85%
+    ),
+    linear-gradient(0deg, #132a2f38, transparent 42%);
+}
+.tt-intro {
+  padding: clamp(52px, 5vw, 82px) 0 clamp(98px, 8vw, 130px);
+}
+.tt-kicker {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  letter-spacing: 0.185em;
+  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffdcaa;
+}
+.tt-kicker i {
+  width: 33px;
+  height: 2px;
+  background: #f6b86b;
+}
+.tt-intro h1 {
+  font:
+    500 clamp(61px, 6.4vw, 99px)/0.99 Georgia,
+    "Times New Roman",
+    serif;
+  letter-spacing: -0.049em;
+  margin: 20px 0;
+}
+.tt-intro h1 em {
+  color: #ffe0ac;
+  font-weight: 400;
+}
+.tt[lang="th"] .tt-intro h1 {
+  font-size: clamp(50px, 5.4vw, 83px);
+  font-weight: 650;
+  line-height: 1.19;
+  margin: 12px 0 16px;
+}
+.tt[lang="th"] .tt-intro em {
+  font-style: normal;
+}
+.tt-intro p {
+  font-size: clamp(16px, 1.3vw, 19px);
+  letter-spacing: -0.006em;
+  color: #fffdf6;
+}
+.tt-search {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 0.84fr 1.1fr 1.03fr 1fr 1.03fr auto;
+  align-items: center;
+  background: #fff;
+  margin-top: -53px;
+  padding: 25px 26px 25px 30px;
+  border-radius: 18px;
+  box-shadow:
+    0 11px 38px #19493e16,
+    0 2px 5px #062f2910;
+}
+.tt .tt-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  padding-right: 14px;
+  line-height: 1.3;
+}
+.tt-search .tt-field + .tt-field {
+  border-left: 1px solid var(--line);
+  padding-left: clamp(12px, 1.45vw, 23px);
+}
+.tt-field > svg {
+  grid-row: 1/3;
+  color: var(--green);
+  stroke-width: 1.9;
+}
+.tt-field > :is(span, label),
+.tt .tt-box {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.tt-field > :is(b, select),
+.tt .tt-field .MuiInputBase-input,
+.tt .tt-box select {
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--ink);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  line-height: 1.45;
+  display: block;
+  min-width: 0;
+}
+.tt .tt-field select {
+  padding-right: 8px;
+  appearance: none;
+}
+.tt-field:hover :is(b, select) {
+  color: var(--green);
+}
+.tt .tt-destination .MuiAutocomplete-root {
+  min-width: 0;
+}
+.tt .tt-destination .MuiInputBase-root,
+.tt .tt-destination .MuiInputBase-input {
+  padding: 0;
+  min-width: 0;
+}
+.tt .tt-destination .MuiInputBase-root {
+  padding-right: 18px;
+}
+.tt .tt-destination .MuiAutocomplete-endAdornment {
+  right: 0;
+}
+.tt .tt-destination .MuiAutocomplete-popupIndicator {
+  padding: 3px;
+}
+.tt .tt-search .MuiButton-root {
+  min-height: 56px;
+  white-space: nowrap;
+  font-size: 16px;
+  border-radius: 12px;
+}
+.tt-calendar,
+.tt-guests {
+  width: min(320px, calc(100vw - 32px));
+  padding: 15px;
+  background: white;
+}
+.tt-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: 8px 0;
+}
+.tt-week span {
+  font-size: 12px;
+  text-align: center;
+  color: var(--muted);
+  font-weight: 600;
+  padding-bottom: 6px;
+}
+.tt-calendar .tt-week button {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  font-size: 14px;
+  border-radius: 50%;
+}
+.tt-calendar .tt-week button:hover {
+  background: #e7f4ed;
+}
+.tt-calendar .tt-week button:disabled {
+  color: #b8c3bd;
+  cursor: default;
+}
+.tt-calendar .tt-week button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--green);
+}
+.tt-guests .tt-counters {
+  margin-bottom: 16px;
+}
+.tt-guests .tt-counter {
+  padding: 8px;
+}
+.tt-counter div {
+  gap: 10px;
+}
+.tt-counter strong {
+  width: 20px;
+  text-align: center;
+}
+.tt-counter .MuiIconButton-root {
+  border: 1px solid var(--line);
+  height: 34px;
+  width: 34px;
+}
+.tt-results {
+  padding: 52px 0 40px;
+  scroll-margin-top: 16px;
+}
+.tt-result-title {
+  margin-bottom: 23px;
+  gap: 12px;
+}
+.tt-result-title p {
+  color: var(--muted);
+  font-size: 14px;
+  margin-top: 6px;
+}
+.tt-result-title .MuiButton-outlined {
+  border-radius: 24px;
+}
+.tt-results > .MuiAlert-root {
+  margin: 16px 0;
+}
+.tt-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+.tt-card {
+  background: white;
+  overflow: hidden;
+  border-radius: 17px;
+  box-shadow:
+    0 0 0 1px #143b3513,
+    0 5px 18px #143b3508;
+  transition: box-shadow 0.22s;
+}
+.tt-card:hover {
+  box-shadow: 0 10px 28px #143b3520;
+}
+.tt-card > .tt-plain {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.tt-card > .tt-plain:focus-visible {
+  outline-offset: -4px;
+}
+.tt-photo {
+  position: relative;
+  aspect-ratio: 1.73;
+  background: #dfebe4;
+  overflow: hidden;
+}
+.tt-photo img,
+.tt-thumbnail img {
+  object-fit: cover;
+  transition: transform 0.5s;
+}
+.tt-card:hover img {
+  transform: scale(1.04);
+}
+.tt-photo > :is(.tt-duration, .tt-off) {
+  position: absolute;
+  top: 15px;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 650;
+  border-radius: 24px;
+  padding: 8px 12px;
+}
+.tt-duration {
+  left: 15px;
+  background: #fffef8f5;
+  color: #153e36;
+}
+.tt-off {
+  right: 15px;
+  background: #144942eb;
+  color: white;
+}
+.tt-card-body {
+  padding: 20px 22px 19px;
+}
+.tt-place {
+  font-size: 14px;
+  color: var(--rust);
+  font-weight: 620;
+  gap: 5px;
+}
+.tt-card-body h3 {
+  margin: 6px 0 11px;
+  font-size: clamp(19px, 1.59vw, 24px);
+  overflow-wrap: anywhere;
+}
+.tt-depart,
+.tt-price-line {
+  font-size: 14px;
+  color: var(--muted);
+}
+.tt-status {
+  font-size: 14px;
+  margin-top: 3px;
+  font-weight: 600;
+  color: var(--green);
+}
+.tt-price-line {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 15px;
+}
+.tt-price-line strong {
+  color: var(--ink);
+  font-size: 19px;
+}
+.tt-price-line s {
+  margin-right: 7px;
+  font-size: 13px;
+}
+.tt-arrow {
+  display: flex;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--green);
+}
+.tt-card:hover .tt-arrow {
+  background: var(--green);
+  color: white;
+}
+.tt-foot {
+  border-top: 1px solid var(--line);
+  padding: 25px 0 76px;
+  font-size: 13px;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.tt-foot a {
+  flex-shrink: 0;
+}
+.tt-foot a svg {
+  transform: rotate(-90deg);
+}
+.tt .tt-launch {
+  position: fixed;
+  z-index: 10;
+  bottom: 24px;
+  right: 24px;
+  padding: 14px 19px;
+  border-radius: 32px;
+  background: var(--green);
+  color: white;
+  box-shadow: 0 6px 24px #012a2440;
+  font-size: 14px;
+  font-weight: 650;
+}
+.tt .tt-launch:hover {
+  background: #004d43;
+}
+.tt-with-map {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 25px;
+  align-items: start;
+}
+.tt-with-map .tt-cards {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.tt-with-map .tt-card > .tt-plain {
+  display: grid;
+  grid-template-columns: 36% minmax(0, 1fr);
+  gap: 0;
+}
+.tt-with-map .tt-photo {
+  height: 100%;
+  aspect-ratio: auto;
+}
+.tt-with-map .tt-off {
+  display: none;
+}
+.tt-country {
+  display: grid;
+  place-items: center;
+  position: sticky;
+  top: 18px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #e4f1f2;
+  min-width: 0;
+  padding: 20px 10px;
+}
+.tt-outline {
+  position: relative;
+  background: url(/thailand-map.svg) center/contain no-repeat;
+  width: min(100%, 425px);
+  aspect-ratio: 276/320;
+  isolation: isolate;
+}
+.tt-country small {
+  font-size: 12px;
+}
+.tt-country a {
+  text-decoration: underline;
+}
+.tt-dest {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  cursor: pointer;
+  padding: 0;
+  border: 2px solid white;
+  box-shadow: 0 1px 7px #224d4270;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: #015d50;
+}
+.tt-dest span {
+  position: absolute;
+  background: white;
+  padding: 8px 10px;
+  border-radius: 9px;
+  color: var(--ink);
+  font-weight: 650;
+  box-shadow: 0 3px 13px #12353221;
+  white-space: nowrap;
+}
+.tt-dest-0 span {
+  bottom: 18px;
+  left: 12px;
+}
+.tt-dest-1 span {
+  right: 14px;
+  top: -10px;
+}
+.tt-dest-2 span {
+  top: 14px;
+  left: 13px;
+}
+.tt-dest[aria-pressed="true"],
+.tt-dest[aria-pressed="true"] span {
+  background: var(--rust);
+  color: white;
+}
+/* The fixed dialog shell keeps actions within reach and the keyboard out of the scroll region. */
+.tt.tt-dialog {
+  width: min(100% - 32px, 880px);
+  max-height: calc(100dvh - 42px);
+  margin: 16px;
+  overflow: hidden;
+}
+.tt-dialog-head {
+  flex: none;
+  min-height: 62px;
+  padding: 8px 19px 8px 28px;
+  border-bottom: 1px solid var(--line);
+}
+.tt-dialog-head > div {
+  gap: 12px;
+}
+.tt-dialog-head b {
+  letter-spacing: -0.4px;
+}
+.tt-dialog-head b span {
+  font-size: 13px;
+  color: var(--muted);
+  letter-spacing: 0;
+  font-weight: 500;
+}
+.tt .tt-content {
+  padding: 25px 28px 28px;
+  scroll-padding: 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.tt-dialog h2 {
+  font-size: clamp(27px, 3vw, 36px);
+  margin: 0 0 13px;
+  overflow-wrap: anywhere;
+}
+.tt-dialog h3 {
+  margin: 24px 0 12px;
+  overflow-wrap: anywhere;
+}
+.tt-dialog p {
+  margin: 8px 0;
+  line-height: 1.55;
+}
+.tt-dialog .MuiAlert-root {
+  margin: 13px 0 0;
+}
+.tt-dialog .MuiButton-root {
+  max-width: 100%;
+}
+.tt-dialog .tt-actions {
+  margin: 14px 0 0;
+  gap: 4px;
+}
+.tt-detail-heading {
+  display: flex;
+  gap: 20px;
+  justify-content: space-between;
+  align-items: center;
+}
+.tt-detail-heading p {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 0;
+  color: var(--muted);
+}
+.tt-detail-heading p:first-child {
+  color: var(--rust);
+  font-weight: 600;
+  margin-bottom: 9px;
+}
+.tt-thumbnail {
+  flex: none;
+  position: relative;
+  width: 160px;
+  aspect-ratio: 1.3;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.tt-meet,
+.tt-checked {
+  padding: 16px 19px;
+  border-radius: 13px;
+  background: #eff6f0;
+}
+.tt-hours {
+  display: flex;
+  gap: clamp(22px, 5vw, 75px);
+  margin: 12px 0 6px;
+}
+.tt-hours span {
+  display: grid;
+  color: var(--muted);
+  font-size: 13px;
+}
+.tt-hours b {
+  font-size: 20px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.tt-meet small {
+  font-size: 13px;
+}
+.tt-itinerary > .tt-row {
+  margin: 25px 0 14px;
+}
+.tt-itinerary > .tt-row h3 {
+  margin: 0;
+}
+.tt .tt-map-switch {
+  display: none;
+}
+.tt-schedule {
+  display: grid;
+  grid-template-columns: 1fr 1.04fr;
+  gap: 16px;
+  align-items: start;
+}
+.tt-schedule ol {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.tt-schedule li {
+  position: relative;
+  isolation: isolate;
+}
+.tt-schedule li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 29px;
+  bottom: -12px;
+  left: 19px;
+  z-index: -1;
+  border-left: 1px dashed #95b8a9;
+}
+.tt-schedule .tt-plain {
+  padding: 7px 8px 9px 5px;
+  border-radius: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+}
+.tt-schedule .tt-plain:hover,
+.tt-schedule .tt-plain[aria-pressed="true"] {
+  background: #edf4ef;
+}
+.tt-schedule .tt-plain > span,
+.tt .tt-pin {
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+  background: var(--green);
+  color: white;
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  font-weight: 650;
+  flex: none;
+}
+.tt-schedule li time,
+.tt-schedule li strong {
+  display: block;
+}
+.tt-schedule li time {
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 650;
+}
+.tt-schedule li strong {
+  font-size: 15px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.tt-schedule li p {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+.tt-map-col {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+  isolation: isolate;
+}
+.tt-route-map {
+  height: 310px;
+  border-radius: 14px;
+  background: #e8f0ee;
+}
+.tt .tt-pin {
+  border: 2px solid white;
+  box-shadow: 0 2px 6px #15383135;
+}
+.tt-map-col small {
+  display: block;
+  font-size: 12px;
+  margin-top: 6px;
+}
+.tt-map-col .tt-row .MuiButton-root {
+  font-size: 13px;
+  padding: 6px 0;
+}
+.tt-map-col .tt-row a {
+  font-size: 13px;
+}
+.tt .leaflet-control-attribution a {
+  display: inline;
+}
+.tt .leaflet-bar a {
+  display: block;
+}
+.tt .leaflet-container .leaflet-control-attribution {
+  font-size: 10px;
+}
+.tt-options {
+  scroll-margin-top: 14px;
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+}
+.tt-options .MuiToggleButton-root {
+  padding: 12px 8px;
+}
+.tt-grid-two,
+.tt-options .tt-counters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 14px 0;
+}
+.tt-options .tt-counters {
+  margin-bottom: 4px;
+}
+.tt .tt-box,
+.tt-options .tt-counter {
+  display: grid;
+  gap: 3px;
+  border: 1px solid #bbcfc6;
+  background: #fff;
+  border-radius: 10px;
+  padding: 11px 15px;
+  overflow: hidden;
+}
+.tt .tt-box.tt-date {
+  display: grid;
+  gap: 3px 12px;
+}
+.tt .tt-box select {
+  width: 100%;
+  padding: 0;
+}
+.tt .tt-box:focus-within {
+  border-color: var(--green);
+}
+.tt-options .tt-counter {
+  display: flex;
+  gap: 8px;
+  font-size: 14px;
+}
+.tt-dialog .tt-options > small {
+  font-size: 13px;
+}
+.tt-breakdown {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0;
+  padding: 18px 20px;
+  border-radius: 13px;
+  background: #f8f6f0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.tt-breakdown > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.tt-breakdown > div > *:last-child {
+  white-space: nowrap;
+  font-weight: 600;
+}
+.tt-savings {
+  color: var(--green);
+}
+.tt-total {
+  font-weight: 650;
+  border-top: 1px solid #d9dbcf;
+  margin-top: 4px;
+  padding-top: 10px;
+}
+.tt-total strong {
+  font-size: 20px;
+}
+.tt-checked {
+  margin: 12px 0;
+  font-size: 14px;
+}
+.tt-checked b,
+.tt-verified {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tt-checked p {
+  margin: 3px 0;
+  font-size: 13px;
+}
+.tt-policy {
+  margin: 20px 0 12px;
+}
+.tt-policy p b {
+  color: var(--ink);
+}
+.tt-note {
+  line-height: 1.5;
+}
+.tt-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding: 15px 28px max(15px, env(safe-area-inset-bottom));
+  box-shadow: 0 -3px 18px #143b3508;
+}
+.tt-bar > div {
+  display: grid;
+}
+.tt-bar .tt-plain {
+  font-weight: 650;
+  font-size: 15px;
+}
+.tt-bar strong {
+  font-size: 20px;
+  white-space: nowrap;
+}
+.tt-contact {
+  display: grid;
+  gap: 17px;
+  margin: 0;
+  padding: 6px 0 0;
+  border: 0;
+  min-width: 0;
+}
+.tt-contact :where(input, select) {
+  scroll-margin-block: 70px;
+}
+.tt-contact .MuiFormControlLabel-label {
+  font-size: 14px;
+}
+.tt-verified {
+  padding: 17px;
+  background: #e6f3eb;
+  border-radius: 14px;
+  color: var(--green);
+  gap: 14px;
+}
+.tt-verified h2 {
+  font-size: 25px;
+  margin-bottom: 2px;
+}
+.tt-verified svg {
+  flex-shrink: 0;
+}
+.tt-verified strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.tt-dialog .tt-booking {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 10px 0;
+  padding: 15px;
+}
+.tt-dialog .tt-booking:hover {
+  background: #f0f6f2;
+}
+.tt-booking > span {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.tt-booking > span span {
+  font-size: 14px;
+}
+.tt-booking small {
+  font-size: 13px;
+}
+@media (max-width: 1150px) {
+  .tt-width {
+    width: 92%;
+  }
+  .tt-search {
+    padding: 19px 20px;
+  }
+  .tt-field > svg {
+    width: 18px;
+  }
+  .tt .tt-field {
+    gap: 3px 7px;
+    padding-right: 8px;
+  }
+  .tt .tt-field > :is(b, select),
+  .tt .tt-field .MuiInputBase-input {
+    font-size: 14px;
+  }
+  .tt .tt-search .MuiButton-root {
+    min-height: 51px;
+    padding-inline: 18px;
+    font-size: 15px;
+  }
+  .tt-search .tt-field + .tt-field {
+    padding-left: 12px;
+  }
+  .tt-search {
+    margin-top: -45px;
+  }
+  .tt-card-body {
+    padding: 18px;
+  }
+  .tt-price-line strong {
+    font-size: 17px;
+  }
+  .tt-price-line s {
+    display: block;
   }
 }
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@media (max-width: 1000px) {
+  .tt-search {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 19px;
+    margin-top: -67px;
+    padding: 21px 26px;
+  }
+  .tt-search .tt-field:nth-child(4) {
+    border: 0;
+    padding-left: 0;
+  }
+  .tt-search .tt-field:nth-child(2),
+  .tt-search .tt-field:nth-child(3),
+  .tt-search .tt-field:nth-child(5) {
+    padding-left: 23px;
+  }
+  .tt-search .tt-field {
+    gap: 4px 11px;
+    padding-right: 20px;
+  }
+  .tt .tt-field > :is(b, select),
+  .tt .tt-field .MuiInputBase-input {
+    font-size: 15px;
+  }
+  .tt-header > .tt-row {
+    gap: 22px;
+  }
+  .tt-header nav {
+    gap: 22px;
+  }
+  .tt-intro {
+    padding: 56px 0 115px;
+  }
+  .tt-intro h1 {
+    font-size: clamp(52px, 7vw, 70px);
+  }
+  .tt-cards {
+    gap: 16px;
+  }
+  .tt-card-body {
+    padding: 16px;
+  }
+  .tt-card-body h3 {
+    min-height: 50px;
+  }
+  .tt-photo > :is(.tt-duration, .tt-off) {
+    font-size: 12px;
+    padding: 7px 9px;
+    top: 10px;
+  }
+  .tt-duration {
+    left: 10px;
+  }
+  .tt-off {
+    right: 10px;
+  }
+  .tt-with-map .tt-card > .tt-plain {
+    grid-template-columns: 31% minmax(0, 1fr);
+  }
+  .tt-with-map .tt-card-body h3 {
+    min-height: 0;
+  }
+}
+@media (max-width: 760px) {
+  .tt-header > .tt-row {
+    height: 65px;
+    gap: 14px;
+  }
+  .tt-header nav {
+    margin-left: auto;
+  }
+  .tt-header nav :is(.tt-explore, .tt-map-nav) {
+    display: none;
+  }
+  .tt-logo b {
+    font-size: 21px;
+  }
+  .tt-logo svg {
+    width: 29px;
+  }
+  .tt-tools {
+    gap: 8px;
+  }
+  .tt-tools .tt-language {
+    padding-left: 14px;
+  }
+  .tt-intro {
+    padding: 48px 0 105px;
+  }
+  .tt-intro h1 {
+    font-size: clamp(46px, 8.8vw, 62px);
+  }
+  .tt-hero > img {
+    object-position: 74% center;
+  }
+  .tt-results {
+    padding-top: 37px;
+  }
+  .tt-result-title {
+    margin-bottom: 18px;
+  }
+  .tt-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tt-with-map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tt-country {
+    position: relative;
+    top: 0;
+  }
+  .tt-outline {
+    width: min(98%, 330px);
+  }
+  .tt .tt-map-switch {
+    display: inline-flex;
+  }
+  .tt .tt-map-switch button {
+    font-size: 13px;
+    gap: 5px;
+    padding: 7px 12px;
+  }
+  .tt-schedule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tt-show-list .tt-map-col,
+  .tt-show-map ol {
+    display: none;
+  }
+  .tt-grid-two,
+  .tt-options .tt-counters {
+    gap: 10px;
+  }
+  .tt-options .tt-counter {
+    padding: 9px 12px;
+  }
+  .tt-dialog .tt-box.tt-date {
+    padding: 10px;
+  }
+  .tt .tt-options .tt-counter {
+    display: grid;
+    justify-items: center;
+    justify-content: center;
+  }
+  .tt-detail-heading .tt-thumbnail {
+    width: 117px;
+  }
+  .tt-dialog .tt-content {
+    padding: 20px;
+  }
+  .tt-dialog-head {
+    padding: 8px 12px 8px 20px;
+  }
+  .tt-bar {
+    padding-inline: 20px;
+  }
+}
+@media (max-width: 620px) {
+  .tt-width {
+    width: calc(100% - 34px);
+  }
+  .tt .tt-search {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: -52px;
+    padding: 18px 16px;
+    gap: 16px 0;
+    border-radius: 16px;
+  }
+  .tt-search .tt-field:nth-child(odd) {
+    border-left: none;
+    padding-left: 0;
+    padding-right: 9px;
+  }
+  .tt-search .tt-field:nth-child(even) {
+    border-left: 1px solid var(--line);
+    padding-left: 13px;
+    padding-right: 0;
+  }
+  .tt-search .tt-field {
+    gap: 2px 7px;
+  }
+  .tt .tt-search .MuiButton-root {
+    font-size: 15px;
+    min-height: 46px;
+    padding-inline: 9px;
+    margin-left: 8px;
+  }
+  .tt-field > svg {
+    width: 17px;
+  }
+  .tt .tt-field > :is(b, select),
+  .tt .tt-field .MuiInputBase-input {
+    font-size: 14px;
+  }
+  .tt .tt-destination .MuiInputBase-root {
+    padding-right: 15px;
+  }
+  .tt-launch > span:last-child:not(.MuiBadge-root),
+  .tt-my-trips span {
+    display: none;
+  }
+  .tt-header .tt-my-trips {
+    justify-content: center;
+    width: 36px;
+  }
+  .tt-header > .tt-row {
+    gap: 4px;
+    height: 62px;
+  }
+  .tt-header nav {
+    gap: 0;
+  }
+  .tt .tt-launch {
+    padding: 15px;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    right: 16px;
+  }
+  .tt-hero > img {
+    object-position: 83% center;
+  }
+  .tt-hero::before {
+    background:
+      linear-gradient(90deg, #052d32d9 0%, #0d302b85 43%, #0d302b22),
+      linear-gradient(0deg, #0d302b55, transparent 70%);
+  }
+  .tt-intro h1 {
+    font-size: clamp(42px, 10.25vw, 58px);
+    margin: 15px 0;
+  }
+  .tt[lang="th"] .tt-intro h1 {
+    font-size: 42px;
+  }
+  .tt-intro {
+    padding: 44px 0 91px;
+  }
+  .tt-intro p {
+    font-size: 15px;
+    max-width: 270px;
+    line-height: 1.4;
+  }
+  .tt-intro .tt-kicker {
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    gap: 9px;
+  }
+  .tt-kicker i {
+    width: 24px;
+  }
+  .tt .tt-result-title h2 {
+    font-size: clamp(25px, 6vw, 33px);
+  }
+  .tt-result-title p {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .tt-result-title .tt-actions {
+    display: grid;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .tt .tt-result-title .MuiButton-root {
+    padding-inline: 12px;
+    font-size: 13px;
+    min-height: 36px;
+  }
+  .tt-cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+  .tt-card-body h3 {
+    min-height: 0;
+    font-size: 21px;
+  }
+  .tt-card-body {
+    padding: 18px 20px;
+  }
+  .tt-photo {
+    aspect-ratio: 1.8;
+  }
+  .tt-photo > :is(.tt-duration, .tt-off) {
+    font-size: 13px;
+    padding: 8px 11px;
+    top: 15px;
+  }
+  .tt-duration {
+    left: 15px;
+  }
+  .tt-off {
+    right: 15px;
+  }
+  .tt-price-line s {
+    display: inline;
+  }
+  .tt-foot {
+    display: grid;
+    gap: 12px;
+  }
+  .tt-with-map .tt-card > .tt-plain {
+    display: block;
+  }
+  .tt-with-map .tt-photo {
+    height: auto;
+    aspect-ratio: 2.2;
+  }
+  .tt.tt-dialog {
+    height: 100dvh;
+    width: 100%;
+    max-width: 100%;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+  .tt-dialog-head {
+    padding: 6px 8px 6px 16px;
+    min-height: 55px;
+  }
+  .tt-dialog-head > div {
+    gap: 6px;
+  }
+  .tt-dialog-head b {
+    font-size: 14px;
+  }
+  .tt-dialog-head b span {
+    font-size: 11px;
+  }
+  .tt-dialog-head .tt-plain {
+    font-size: 13px;
+  }
+  .tt .tt-content {
+    padding: 19px 17px 25px;
+  }
+  .tt-dialog .tt-thumbnail {
+    display: none;
+  }
+  .tt-detail-heading p {
+    font-size: 13px;
+    display: block;
+  }
+  .tt-detail-heading p svg {
+    vertical-align: middle;
+  }
+  .tt-dialog .tt-detail-heading h2 {
+    margin-bottom: 12px;
+  }
+  .tt-dialog h3 {
+    font-size: 19px;
+    margin-top: 20px;
+  }
+  .tt-meet,
+  .tt-breakdown {
+    padding: 14px;
+  }
+  .tt-hours {
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .tt-hours b {
+    font-size: 18px;
+  }
+  .tt-meet small {
+    font-size: 12px;
+  }
+  .tt-dialog .tt-box select,
+  .tt-dialog .tt-field > b {
+    font-size: 14px;
+  }
+  .tt .tt-box {
+    padding: 10px;
+  }
+  .tt-bar {
+    padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+  .tt-bar strong {
+    font-size: 17px;
+  }
+  .tt-bar small {
+    font-size: 12px;
+  }
+  .tt .tt-bar .MuiButton-root {
+    padding: 12px 14px;
+    font-size: 14px;
+  }
+  .tt-total strong {
+    font-size: 17px;
+  }
+  .tt .tt-options .MuiToggleButton-root {
+    font-size: 14px;
+    gap: 6px;
+  }
+  .tt-dialog .tt-breakdown {
+    font-size: 13px;
+  }
+  .tt-dialog .tt-verified {
+    gap: 10px;
+    padding: 14px;
+  }
+  .tt-verified h2 {
+    font-size: 22px;
+  }
+  .tt-options .tt-counters {
+    display: flex;
+    flex-direction: column;
+  }
+  .tt .tt-options .tt-counter {
+    display: flex;
+    justify-content: space-between;
+  }
+  .tt-options .tt-date svg {
+    width: 17px;
+  }
+  .tt-dialog .tt-box.tt-date {
+    gap: 4px 7px;
+  }
+}
+@media (max-width: 390px) {
+  .tt-width {
+    width: calc(100% - 28px);
+  }
+  .tt-logo {
+    gap: 5px;
+  }
+  .tt-logo b {
+    font-size: 19px;
+  }
+  .tt-logo svg {
+    width: 26px;
+  }
+  .tt-header > .tt-row {
+    gap: 0;
+  }
+  .tt .tt-search {
+    padding: 17px 13px;
+  }
+  .tt-search .tt-field:nth-child(even) {
+    padding-left: 10px;
+  }
+  .tt-search .tt-field {
+    gap: 3px 6px;
+  }
+  .tt .tt-field > :is(b, select),
+  .tt .tt-field .MuiInputBase-input {
+    font-size: 13px;
+  }
+  .tt .tt-search .MuiButton-root {
+    font-size: 14px;
+  }
+  .tt-field > :is(span, label) {
+    font-size: 12px;
+  }
+  .tt .tt-result-title h2 {
+    font-size: 24px;
+  }
+  .tt-result-title {
+    gap: 6px;
+  }
+  .tt-result-title p {
+    font-size: 11px;
+  }
+  .tt-dialog .tt-date svg {
+    display: none;
+  }
+  .tt-dialog .tt-box.tt-date {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tt-dialog-head b span {
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tt * {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media print {
+  body:has(.tt-receipt) {
+    overflow: visible !important;
+  }
+  body:has(.tt-receipt) :is(.tt#top, .tt-noprint, .MuiBackdrop-root) {
+    display: none !important;
+  }
+  body:has(.tt-receipt)
+    :is(.MuiModal-root, .MuiDialog-container, .tt-dialog, .tt-content) {
+    position: static !important;
+    display: block !important;
+    overflow: visible !important;
+    max-height: none !important;
+    height: auto !important;
+    width: 100% !important;
+    max-width: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+  .tt-receipt {
+    break-inside: avoid;
+  }
+  .tt-receipt:before {
+    content: "TimeTourBKK · UAT";
+    font-size: 18px;
+    font-weight: 700;
+  }
 }

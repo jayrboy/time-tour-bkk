@@ -1,0 +1,238 @@
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import type { Map as LMap, Marker } from "leaflet";
+import { Button, ToggleButton, ToggleButtonGroup } from "@mui/material";
+import { ExternalLink, List, Map as MapIcon } from "lucide-react";
+import {
+  itinerary,
+  mapURL,
+  tr,
+  type Choice,
+  type Stop,
+  type Tour,
+} from "./model";
+import "leaflet/dist/leaflet.css";
+
+function RouteMap({
+  stops,
+  lang,
+  selected,
+  onSelect,
+}: {
+  stops: Stop[];
+  lang: number;
+  selected: number;
+  onSelect: (index: number) => void;
+}) {
+  const t = tr(lang);
+  const node = useRef<HTMLDivElement>(null);
+  const state = useRef<{ map: LMap; markers: Marker[] } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const focusStop = useEffectEvent(() => {
+    const view = state.current;
+    if (!view) return;
+    if (selected < 0) {
+      view.map.closePopup();
+      view.map.fitBounds(
+        stops.map((s) => s.point),
+        { padding: [35, 35], maxZoom: 14 },
+      );
+      return;
+    }
+    view.map.setView(stops[selected].point, 15, { animate: false });
+    view.markers[selected].openPopup();
+  });
+  useEffect(() => {
+    let visible = true;
+    let resize: ResizeObserver | undefined;
+    if (!node.current) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      import("leaflet")
+        .then((L) => {
+          if (!visible || !node.current) return;
+          const map = L.map(node.current, {
+            scrollWheelZoom: false,
+            attributionControl: true,
+          });
+          L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            attribution:
+              '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+            maxZoom: 19,
+          })
+            .on("tileerror", () => {
+              if (visible) setFailed(true);
+            })
+            .on("tileload", () => {
+              if (visible) setFailed(false);
+            })
+            .addTo(map);
+          L.polyline(
+            stops.map((s) => s.point),
+            { color: "#00685b", dashArray: "6 6", weight: 3 },
+          ).addTo(map);
+          const markers = stops.map((stop, i) => {
+            const popup = document.createElement("div");
+            const title = document.createElement("strong");
+            title.textContent = i + 1 + ". " + stop.name;
+            popup.append(
+              title,
+              document.createElement("br"),
+              stop.time,
+              document.createElement("br"),
+              stop.description,
+            );
+            const marker = L.marker(stop.point, {
+              title: stop.name,
+              keyboard: true,
+              icon: L.divIcon({
+                className: "tt-pin",
+                html: String(i + 1),
+                iconSize: [27, 27],
+                iconAnchor: [i === 0 ? 27 : i === 5 ? 0 : 13, 23],
+              }),
+            })
+              .addTo(map)
+              .bindPopup(popup);
+            marker.on("click", () => onSelect(i));
+            return marker;
+          });
+          state.current = { map, markers };
+          focusStop();
+          resize = new ResizeObserver(() => map.invalidateSize());
+          resize.observe(node.current);
+        })
+        .catch(() => {
+          if (visible) setFailed(true);
+        });
+    });
+    observer.observe(node.current);
+    return () => {
+      visible = false;
+      observer.disconnect();
+      resize?.disconnect();
+      state.current?.map.remove();
+      state.current = null;
+    };
+  }, [stops, onSelect]);
+  useEffect(() => {
+    focusStop();
+  }, [selected, stops]);
+  const focus = stops[Math.max(0, selected)];
+  return (
+    <div className="tt-map-col">
+      <div
+        ref={node}
+        className="tt-route-map"
+        aria-label={t("Trip route", "เส้นทางทัวร์")}
+      />
+      {failed && (
+        <p role="status">
+          {t(
+            "Some map tiles could not load. Use the stops list or open the meeting point below.",
+            "โหลดแผนที่บางส่วนไม่ได้ ดูรายการจุดแวะหรือเปิดแผนที่จุดนัดหมายด้านล่าง",
+          )}
+        </p>
+      )}
+      <small>
+        {t("Approximate order of travel", "ลำดับการเดินทางโดยประมาณ")}
+      </small>
+      <div className="tt-row">
+        <Button size="small" onClick={() => onSelect(-1)}>
+          {t("Show full route", "ดูเส้นทางทั้งหมด")}
+        </Button>
+        <a
+          className="tt-link"
+          href={mapURL(focus.point)}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t("Open map", "เปิดแผนที่")} <ExternalLink size={14} />
+        </a>
+      </div>
+      {selected >= 0 && (
+        <p>
+          <b>
+            {selected + 1}. {focus.name} · {focus.time}
+          </b>
+          <br />
+          {focus.description}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export default function Itinerary({
+  lang,
+  choice,
+  tour,
+}: {
+  lang: number;
+  choice: Choice;
+  tour: Tour;
+}) {
+  const t = tr(lang);
+  const { trip, extra, slot } = choice;
+  const stops = useMemo(
+    () => itinerary(tour, trip, extra, slot, lang),
+    [tour, trip, extra, slot, lang],
+  );
+  const [selected, setSelected] = useState(-1);
+  const [mode, setMode] = useState("list");
+  return (
+    <section className="tt-itinerary">
+      <div className="tt-row">
+        <h3>{t("Itinerary", "กำหนดการ")}</h3>
+        <ToggleButtonGroup
+          size="small"
+          exclusive
+          value={mode}
+          onChange={(_, value) => {
+            if (value) setMode(value);
+          }}
+          className="tt-map-switch"
+        >
+          <ToggleButton value="list">
+            <List size={16} />
+            {t("List", "รายการ")}
+          </ToggleButton>
+          <ToggleButton value="map">
+            <MapIcon size={16} />
+            {t("Map", "แผนที่")}
+          </ToggleButton>
+        </ToggleButtonGroup>
+      </div>
+      <div className={"tt-schedule tt-show-" + mode}>
+        <ol>
+          {stops.map((stop, i) => (
+            <li key={i}>
+              <button
+                type="button"
+                aria-pressed={selected === i}
+                className="tt-plain"
+                onClick={() => {
+                  setSelected(i);
+                  setMode("map");
+                }}
+              >
+                <span>{i + 1}</span>
+                <div>
+                  <time>{stop.time}</time>
+                  <strong>{stop.name}</strong>
+                  <p>{stop.description}</p>
+                </div>
+              </button>
+            </li>
+          ))}
+        </ol>
+        <RouteMap
+          stops={stops}
+          lang={lang}
+          selected={selected}
+          onSelect={setSelected}
+        />
+      </div>
+    </section>
+  );
+}

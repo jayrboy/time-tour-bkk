@@ -1,36 +1,98 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TimeTourBKK
 
-## Getting Started
+เว็บจองทัวร์สำหรับทดสอบในเครื่อง (UAT) มีหน้าผู้โดยสารภาษาอังกฤษและไทย หลังบ้านสำหรับจัดรถและดูแลการจอง ระบบแจ้งเตือน QR และห้องสนทนาที่ส่งต่อให้เจ้าหน้าที่ได้
 
-First, run the development server:
+## เปิดในเครื่อง
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+ใช้ Node.js และ pnpm ตามโปรเจกต์ รุ่นที่ทดสอบคือ Node.js 26 และ pnpm 12 เปิด MongoDB ที่ `localhost:27017` แล้วรันคำสั่งต่อไปนี้ในโฟลเดอร์โปรเจกต์
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm setup:uat
+pnpm seed:admin
+pnpm build
+pnpm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+เปิด [หน้าผู้โดยสาร](http://127.0.0.1:3000/) หรือ [หลังบ้าน](http://127.0.0.1:3000/admin) หน้าแรกเริ่มที่ EN และ [ลิงก์ภาษาไทย](http://127.0.0.1:3000/th) เปิด TH ทันที ทดสอบเส้นทางจาก QR ได้ที่ [ทัวร์อยุธยา](http://127.0.0.1:3000/q/ayutthaya-demo)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`pnpm setup:uat` เติมเฉพาะค่าที่ยังไม่มีใน `.env.local` รวมถึง `MONGODB_URI` ซึ่งมีค่าเริ่มต้นเป็น `mongodb://localhost:27017/timetourbkk` กุญแจลงนาม `TTB_JWT_SECRET` และรหัสผ่านสุ่มของแต่ละบัญชี เก็บไฟล์นี้ไว้ในเครื่องและอย่านำขึ้น Git
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| ชื่อเข้าใช้ | ตัวแปรรหัสผ่าน | หน้าที่เริ่มต้น |
+| --- | --- | --- |
+| admin | `TTB_ADMIN_PASSWORD` (ใช้ตอน seed) | จัดการทัวร์ การจอง การสื่อสาร และสิทธิ์ |
+| staff | `TTB_STAFF_PASSWORD` | ดูแลคิวแชต |
+| staff2 | `TTB_STAFF2_PASSWORD` | ทดสอบรับและโอนห้องร่วมกับ staff |
+| developer | `TTB_DEVELOPER_PASSWORD` | ตั้งค่าและตรวจการเชื่อมต่อ UAT |
+| viewer | `TTB_VIEWER_PASSWORD` | ดูประวัติการตั้งค่า |
 
-## Learn More
+## สร้างบัญชี admin และเปลี่ยนรหัสผ่าน
 
-To learn more about Next.js, take a look at the following resources:
+คำสั่ง `pnpm seed:admin` อ่าน `TTB_ADMIN_PASSWORD` จากสภาพแวดล้อมหรือ `.env.local` และสร้างเอกสาร `_id: "admin"` ใน `timetourbkk.uatAccess` บน MongoDB ในเครื่อง ระบบตรวจรหัสผ่านจากค่าแฮช scrypt ในฐานข้อมูล การรันซ้ำด้วยคำสั่งเดิมจะคงบัญชีและรหัสผ่านเดิมไว้
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+เมื่อต้องการเปลี่ยนรหัส ให้ตั้งค่า `TTB_ADMIN_PASSWORD` ใหม่ความยาว 12 ถึง 160 ตัวอักษร แล้วรัน `pnpm seed:admin --rotate` เซสชันเก่าของบัญชีนี้จะใช้ต่อไม่ได้ บัญชีอื่นยังใช้งานได้ตามเดิม เก็บรหัสเป็นความลับและใช้รหัสแยกสำหรับแต่ละสภาพแวดล้อม
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## ความปลอดภัย
 
-## Deploy on Vercel
+- ใช้ `pnpm start` หลัง build เพื่อเปิดเซิร์ฟเวอร์ที่กรองเฮดเดอร์ของเฟรมเวิร์ก รวมถึงคำตอบเปลี่ยนหน้าและหน้าแสดงข้อผิดพลาด ค่าเริ่มต้นรับการเชื่อมต่อจากเครื่องนี้เท่านั้น ใช้ `pnpm dev` สำหรับพัฒนาเท่านั้น
+- การกรองเฮดเดอร์ลดข้อมูลที่เปิดเผย ผู้ใช้ยังอนุมานเฟรมเวิร์กได้จาก HTML และเส้นทางไฟล์สคริปต์
+- JWT แยกกลุ่มผู้โดยสาร (30 วัน) และเจ้าหน้าที่ (8 ชั่วโมง) ผ่านคุกกี้ HttpOnly และ SameSite โดยเปิด Secure บน HTTPS เซสชันเจ้าหน้าที่ถูกเพิกถอนเมื่อออกจากระบบหรือเมื่อเปลี่ยนสิทธิ์
+- หากเปลี่ยนอุปกรณ์หรือใช้คุกกี้รุ่นเก่า ให้ยืนยันเลขจองและอีเมลจากหน้าแจ้งเตือน รหัสทดสอบใช้ได้ครั้งเดียวภายใน 10 นาที เปิด MongoDB Compass ที่ `timetourbkk` แล้วดูฟิลด์ `body` ของข้อความล่าสุดที่ตรงกับ `ref` และ `to` ใน `uatVerificationMailbox` จำกัดสิทธิ์เข้าถึงฐานนี้เฉพาะผู้ทดสอบที่ได้รับอนุญาต
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## ขอบเขตการทดสอบ
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+ข้อมูลทัวร์ รถ และรอบเป็นตัวอย่าง คิดเวลาตามกรุงเทพฯ ทดสอบรถเหมา 4 ที่นั่ง ราคาเว็บ 2,700 บาท หรือ 2,970 บาทเมื่อเลือกจุดรับพิเศษ ทัวร์ร่วมยังรอกำหนดราคา ผู้ช่วยตอบจากกฎและข้อมูลทัวร์ในระบบ อีเมลใช้กล่องจำลอง ไม่มีการเรียกเก็บเงินจริง งานแจ้งเตือนตรวจทุก 15 วินาทีขณะที่เซิร์ฟเวอร์ทำงาน QR ใช้ทดสอบในเครื่องเท่านั้น
+
+## เตรียม UAT บน Vercel
+
+โค้ดนี้ยังใช้กฎและข้อมูลจำลองของ UAT แม้จะอยู่บนโดเมน Production ของ Vercel ให้จำกัดสิทธิ์เข้าชมขณะทดสอบ โดยเฉพาะหน้าจองและหลังบ้าน
+
+1. เตรียม MongoDB ที่เข้าถึงผ่าน TLS ได้ เช่น MongoDB Atlas ใช้ชื่อฐาน `timetourbkk` และบัญชีที่อ่านเขียนและสร้างดัชนีได้เฉพาะฐานนี้ เลือกภูมิภาคฟังก์ชันใกล้ฐานข้อมูล ตรวจ [รายการ IP ที่ Atlas อนุญาต](https://www.mongodb.com/docs/atlas/security/ip-access-list/) และ [IP ขาออกของ Vercel](https://vercel.com/docs/networking/static-ips) ให้ครอบคลุมทั้งฟังก์ชันและเครื่องที่จะ seed หลีกเลี่ยงการเปิดฐานให้ทุก IP
+2. เลือกโฟลเดอร์ที่มี `vercel.json` เป็น Root Directory และใช้ Next.js preset ตั้งค่า Environment Variables แยก Preview กับ Production ใช้คลัสเตอร์และกุญแจแยกกัน เปิด System Environment Variables เพื่อให้แอปตรวจสภาพแวดล้อมได้
+3. คัดลอก `.env.vercel.example` เป็น `.env.vercel.local` หากต้องการตรวจค่าบนเครื่องด้วย `pnpm check:vercel` คำสั่งนี้ตรวจรูปแบบโดยไม่ต่อฐานข้อมูลและไม่อัปโหลดค่าใด ๆ ใส่ค่าจริงใน Project Settings ของ Vercel ด้วยตนเอง ห้ามใช้ตัวแปรที่ขึ้นต้นด้วย `NEXT_PUBLIC_` สำหรับค่าลับ
+4. สร้างบัญชี admin บนฐานปลายทางจากเครื่องที่ไว้ใจได้ สร้างไฟล์ `.env.seed.local` ซึ่งมีเฉพาะ `MONGODB_URI` ของปลายทางและ `TTB_ADMIN_PASSWORD` รหัสใหม่ที่ไม่ซ้ำกับในเครื่อง ตรวจให้แน่ใจว่าไม่มีตัวแปรชื่อเดียวกันใน shell ที่จะทับค่าในไฟล์ แล้วรัน `pnpm seed:admin:remote` เพียงครั้งเดียว เก็บรหัสในตัวจัดการรหัสผ่านและลบไฟล์ seed เมื่อเสร็จ การเปลี่ยนรหัสโดยตั้งใจใช้ `pnpm seed:admin:remote --rotate` ไม่ต้องใส่รหัส admin ใน Vercel หรือเรียก seed ขณะ build
+5. เปิด Preview แล้วตรวจการจอง การเข้าและออกจากระบบหลังบ้าน และ QR จากโดเมนที่ใช้งานจริง ข้อมูลที่อยู่บน MongoDB ในเครื่องจะไม่ถูกย้ายไปเอง การนำเข้าจาก `uatBookings` รุ่นเก่าจะเกิดเพียงครั้งเดียวต่อฐานเมื่อเริ่มใช้ระบบจองสำเร็จ
+
+| ตัวแปรใน Vercel | การตั้งค่า |
+| --- | --- |
+| `MONGODB_URI` | จำเป็น เช่น `mongodb+srv://USER:PASSWORD@HOST/timetourbkk?retryWrites=true&w=majority` ถ้า URI ของ Atlas เว้นชื่อฐานไว้ แอปและคำสั่ง seed จะเลือก `timetourbkk` โดยคงแหล่งยืนยันตัวตนเดิม เข้ารหัสอักขระพิเศษในชื่อและรหัสผ่านตามรูปแบบ URI |
+| `TTB_JWT_SECRET` | จำเป็น สุ่มอย่างน้อย 32 ตัวอักษรและใช้ค่าเดียวกันทุก instance ภายในสภาพแวดล้อมนั้น |
+| `CRON_SECRET` | จำเป็นเมื่อเปิดงานตามเวลา ใช้ค่าสุ่มอย่างน้อย 32 ตัวอักษรแยกจาก JWT |
+| `TTB_STAFF_PASSWORD`, `TTB_STAFF2_PASSWORD`, `TTB_DEVELOPER_PASSWORD`, `TTB_VIEWER_PASSWORD` | ตั้งเฉพาะบัญชีทดสอบที่จะให้เข้าใช้ |
+
+สร้างค่าสุ่มแต่ละตัวแยกกันด้วย `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"` แล้วเก็บเป็นความลับ เมื่อแก้ตัวแปรใน Vercel ให้สร้าง deployment ใหม่
+
+### งานแจ้งเตือนตามเวลา
+
+บน Vercel ระบบปิดตัวจับเวลาในเครื่อง และเปิดให้เรียก `GET /api/cron/notifications` ด้วย `Authorization: Bearer <CRON_SECRET>` เท่านั้น หากไม่ตั้งค่าลับ ระบบจะตอบ 503 ก่อนทำงาน ไม่มีการเปิดตารางอัตโนมัติในไฟล์เริ่มต้น
+
+แผน [Vercel Hobby](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing) เรียกแต่ละงานได้วันละครั้ง จึงไม่เหมาะกับการเตือนก่อนออกเดินทางหลายรอบต่อวัน หากใช้แผนที่รองรับงานทุกนาที ให้เพิ่มฟิลด์ `crons` ตามตัวอย่างลงใน `vercel.json` โดยคงค่าอื่นไว้ แล้ว deploy ไป Production
+
+```json
+{
+  "crons": [{ "path": "/api/cron/notifications", "schedule": "* * * * *" }]
+}
+```
+
+[Vercel Cron](https://vercel.com/docs/schedules/cron-jobs/manage-cron-jobs) จะส่ง Bearer token ให้เอง หากใช้ตัวตั้งเวลาภายนอก ให้ตั้งค่าเรียกทุกนาทีโดยเก็บ token ฝั่งเซิร์ฟเวอร์และใช้ HTTPS เท่านั้น อย่าใส่รหัสลับใน URL อีเมลยังเป็นการจำลอง
+
+### ตรวจความปลอดภัยหลัง deploy
+
+Vercel ใช้ Next.js โดยตรงและไม่ผ่านตัวกรอง HTTP ของ `pnpm start` ในเครื่อง แอปปิด `X-Powered-By` และใช้ CSP กับคุกกี้ Secure บน HTTPS เหมือนเดิม แพลตฟอร์มอาจเพิ่มเฮดเดอร์หรือข้อมูลแคชของตัวเอง ใช้ `curl.exe -I https://YOUR-DOMAIN/admin` ตรวจเฮดเดอร์จริงหลัง deploy
+
+## ตรวจซ้ำ
+
+เปิด PowerShell อีกหน้าต่างหนึ่งในโฟลเดอร์โปรเจกต์ ใช้ MongoDB ในเครื่องสำหรับชุดทดสอบที่สร้างและล้างฐานชั่วคราวของตัวเอง หากไม่กำหนดตัวแปรสามตัวนี้ ระบบจะข้ามการทดสอบที่ต้องเชื่อมฐานข้อมูล
+
+```powershell
+$env:BOOKING_TEST_URI = 'mongodb://localhost:27017/test_ttb'
+$env:CHAT_TEST_URI = $env:BOOKING_TEST_URI
+$env:PLATFORM_TEST_URI = $env:BOOKING_TEST_URI
+pnpm lint
+pnpm test
+pnpm test:replica
+pnpm test:headers
+pnpm test:browser
+```
+
+`test:replica` ใช้โปรแกรม `mongod` ใน PATH หรือพาธที่กำหนดใน `MONGOD_BIN` ส่วน `test:headers` และ `test:browser` ใช้เว็บจาก `pnpm start` ที่พอร์ต 3000 เปลี่ยนพอร์ตทดสอบได้ด้วย `TEST_ROOT` และเลือกไฟล์โปรแกรม Chrome หรือ Edge ได้ด้วย `CHROME_BIN` ทดสอบกับข้อมูลตั้งต้นของ UAT เพื่อให้สถานะป้าย QR และทัวร์ตรงตามที่ชุดทดสอบคาดไว้

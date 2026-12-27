@@ -1,0 +1,164 @@
+.tt-admin {
+  background: #f4f7f5;
+  min-height: 100vh;
+  color: #153d38;
+  font:
+    16px/1.55 Arial,
+    sans-serif;
+}
+.tt-admin .desk-top,
+.tt-admin .row,
+.tt-admin .desk-top span,
+.tt-admin .desk-top a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tt-admin .desk-top {
+  padding: 14px 4vw;
+  background: white;
+  border-bottom: 1px solid #d8e5de;
+}
+.tt-admin .desk-top > span {
+  font-size: 22px;
+  letter-spacing: -0.6px;
+  font-weight: 800;
+  margin-right: auto;
+}
+.tt-admin .desk {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  margin: auto;
+  max-width: 1300px;
+  gap: 32px;
+  padding: 36px 4vw;
+}
+.tt-admin aside,
+.tt-admin .login,
+.tt-admin .panel,
+.tt-admin .notice {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.tt-admin aside {
+  gap: 3px;
+}
+.tt-admin aside button {
+  justify-content: flex-start;
+  padding: 9px 14px;
+}
+.tt-admin .login,
+.tt-admin .panel,
+.tt-admin .notice {
+  border: 1px solid #d9e3dc;
+  background: white;
+  border-radius: 16px;
+  padding: 24px;
+  margin-bottom: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tt-admin h1 {
+  font:
+    500 36px/1.15 Georgia,
+    serif;
+  letter-spacing: -1px;
+  margin: 12px 0 24px;
+  color: #153d38;
+}
+.tt-admin h2,
+.tt-admin h3,
+.tt-admin p {
+  margin: 0;
+  font-family: inherit;
+  letter-spacing: 0;
+}
+.tt-admin small {
+  color: #536d65;
+  font-size: 13px;
+  letter-spacing: 0.4px;
+}
+.tt-admin .login {
+  max-width: 420px;
+  margin: 10vh auto;
+  padding: 36px;
+}
+.tt-admin .notice {
+  width: 100%;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  gap: 5px;
+  color: inherit;
+  align-items: flex-start;
+}
+.tt-admin .unread {
+  border-left: 5px solid #0a7c69;
+}
+.tt-admin .row > .MuiTextField-root {
+  flex: 1;
+  min-width: 150px;
+}
+.tt-admin .row > .MuiFormControlLabel-root {
+  margin-left: 0;
+}
+.tt-admin .pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tt-admin .preview {
+  background: #f1f7f5;
+  white-space: pre-line;
+  border-radius: 12px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.tt-admin .work {
+  min-width: 0;
+}
+.tt-admin .actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.tt-admin details summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+.tt-admin a {
+  color: #00685b;
+}
+@media (max-width: 800px) {
+  .tt-admin .desk {
+    display: block;
+    padding: 14px;
+  }
+  .tt-admin aside {
+    flex-direction: row;
+    overflow-x: auto;
+    margin-bottom: 24px;
+    padding-bottom: 8px;
+  }
+  .tt-admin aside button {
+    flex-shrink: 0;
+  }
+  .tt-admin .panel {
+    padding: 16px;
+  }
+  .tt-admin .desk-top > span {
+    width: 100%;
+  }
+  .tt-admin .login {
+    margin: 6vh 16px;
+    padding: 20px;
+  }
+  .tt-admin .desk-top {
+    gap: 6px;
+  }
+  .tt-admin h1 {
+    font-size: 30px;
+  }
+}
