@@ -1,7 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button } from "@mui/material";
+import {
+  Alert,
+  Button,
+  CircularProgress,
+  MenuItem,
+  TextField,
+} from "@mui/material";
+import { Inbox, MessagesSquare } from "lucide-react";
 import { tr } from "../passenger/model";
 import { localTime } from "../platform";
 import { chatRequest, Composer, label, Thread } from "./ChatUI";
@@ -12,8 +19,8 @@ export default function StaffChat({ lang }: { lang: number }) {
   const t = tr(lang);
   const [data, setData] = useState<Queue>();
   const [selected, setSelected] = useState("");
-  const [filter, setFilter] = useState("");
-  const [team, setTeam] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [team, setTeam] = useState("all");
   const [text, setText] = useState("");
   const [transfer, setTransfer] = useState(false);
   const [reason, setReason] = useState("");
@@ -61,8 +68,9 @@ export default function StaffChat({ lang }: { lang: number }) {
 
   const rooms = (data?.rooms ?? []).filter(
     (r) =>
-      (!filter || (filter === "mine" ? r.mine : filter === r.status)) &&
-      (!team || r.team === team),
+      (filter === "all" ||
+        (filter === "mine" ? r.mine : filter === r.status)) &&
+      (team === "all" || r.team === team),
   );
   const room = rooms.find((r) => r.id === selected);
   const teamName = (team: string) =>
@@ -131,9 +139,15 @@ export default function StaffChat({ lang }: { lang: number }) {
         )}
       </Alert>
     );
-  if (!data) return <p role="status">{t("Loading queue…", "กำลังโหลดคิว…")}</p>;
+  if (!data)
+    return <CircularProgress aria-label={t("Loading queue", "กำลังโหลดคิว")} />;
   if (!data.chat)
     return <Alert severity="info">{t("Chat is off.", "ปิดแชตอยู่")}</Alert>;
+  const teams = (["tour-support", "supervisor"] as const).map((id) => (
+    <MenuItem key={id} value={id}>
+      {teamName(id)}
+    </MenuItem>
+  ));
   return (
     <div className={styles.staff}>
       {error && (
@@ -142,66 +156,72 @@ export default function StaffChat({ lang }: { lang: number }) {
         </Alert>
       )}
       <div className={styles.filters}>
-        <select
-          aria-label={t("Status", "สถานะ")}
+        <TextField
+          select
+          label={t("Status", "สถานะ")}
           value={filter}
           onChange={(e) => {
             setFilter(e.target.value);
             select("");
           }}
         >
-          <option value="">{t("All active chats", "ทุกห้องที่เปิดอยู่")}</option>
-          <option value="mine">{t("Assigned to me", "งานของฉัน")}</option>
-          {(["WAITING", "OFFLINE", "HUMAN"] as const).map((s) => (
-            <option key={s} value={s}>
-              {label(s, lang)}
-            </option>
-          ))}
-        </select>
+          <MenuItem value="all">
+            {t("All active chats", "ทุกห้องที่เปิดอยู่")}
+          </MenuItem>
+          <MenuItem value="mine">{t("Assigned to me", "งานของฉัน")}</MenuItem>
+          <MenuItem value="WAITING">
+            {t("Waiting for staff", "รอเจ้าหน้าที่")}
+          </MenuItem>
+          <MenuItem value="OFFLINE">
+            {t("Offline messages", "ข้อความฝากไว้")}
+          </MenuItem>
+          <MenuItem value="HUMAN">{t("In progress", "รับเรื่องแล้ว")}</MenuItem>
+        </TextField>
         {data.admin && (
-          <select
-            aria-label={t("Team", "ทีม")}
+          <TextField
+            select
+            label={t("Team", "ทีม")}
             value={team}
             onChange={(e) => {
               setTeam(e.target.value);
               select("");
             }}
           >
-            <option value="">{t("All teams", "ทุกทีม")}</option>
-            <option value="tour-support">{teamName("tour-support")}</option>
-            <option value="supervisor">{teamName("supervisor")}</option>
-          </select>
+            <MenuItem value="all">{t("All teams", "ทุกทีม")}</MenuItem>
+            {teams}
+          </TextField>
         )}
       </div>
       <div className={styles.inbox}>
-        <div className={styles.queue}>
-          {!rooms.length && <p>{t("The queue is empty.", "ไม่มีห้องในคิว")}</p>}
-          {rooms.map((r) => (
-            <button
-              type="button"
-              key={r.id}
-              disabled={busy}
-              aria-pressed={selected === r.id}
-              onClick={() => select(r.id)}
-            >
-              <b>
-                #{r.id.slice(0, 6)} · {r.lang ? "TH" : "EN"} ·{" "}
-                {teamName(r.team)}
-              </b>
-              <span>
-                {r.mine
-                  ? t("Assigned to me", "งานของฉัน")
-                  : label(r.status, lang)}
-              </span>
-              <span>{localTime(r.queuedAt ?? r.updatedAt, lang)}</span>
-              {r.escalated && (
-                <b className={styles.warning}>
-                  {t("Waiting over 5 min", "รอเกิน 5 นาที")}
+        {rooms.length > 0 && (
+          <div className={styles.queue}>
+            {rooms.map((r) => (
+              <button
+                type="button"
+                key={r.id}
+                disabled={busy}
+                aria-pressed={selected === r.id}
+                onClick={() => select(r.id)}
+              >
+                <b>
+                  #{r.id.slice(0, 6)} · {r.lang ? "TH" : "EN"} ·{" "}
+                  {teamName(r.team)}
                 </b>
-              )}
-            </button>
-          ))}
-        </div>
+                <span>
+                  {r.mine
+                    ? t("Assigned to me", "งานของฉัน")
+                    : label(r.status, lang)}
+                </span>
+                <span>{localTime(r.queuedAt ?? r.updatedAt, lang)}</span>
+                {r.escalated && (
+                  <b className={styles.warning}>
+                    {t("Waiting over 5 min", "รอเกิน 5 นาที")}
+                  </b>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
         {room ? (
           <div className={styles.pane}>
             <div className={styles.info}>
@@ -241,27 +261,23 @@ export default function StaffChat({ lang }: { lang: number }) {
                   />
                 )}
                 {transfer && (
-                  <div className={styles.filters}>
-                    <select
-                      aria-label={t("Destination team", "ทีมปลายทาง")}
+                  <div className={styles.transfer}>
+                    <TextField
+                      select
+                      label={t("Destination team", "ทีมปลายทาง")}
                       value={target}
                       onChange={(e) => setTarget(e.target.value as Team)}
                     >
-                      <option value="tour-support">
-                        {teamName("tour-support")}
-                      </option>
-                      <option value="supervisor">
-                        {teamName("supervisor")}
-                      </option>
-                    </select>
-                    <input
+                      {teams}
+                    </TextField>
+                    <TextField
                       value={reason}
-                      maxLength={240}
-                      aria-label={t("Transfer reason", "เหตุผลส่งต่อ")}
-                      placeholder={t("Transfer reason", "เหตุผลส่งต่อ")}
+                      slotProps={{ htmlInput: { maxLength: 240 } }}
+                      label={t("Transfer reason", "เหตุผลส่งต่อ")}
                       onChange={(e) => setReason(e.target.value)}
                     />
                     <Button
+                      variant="contained"
                       disabled={!reason.trim() || busy}
                       onClick={() => action("transfer")}
                     >
@@ -292,12 +308,30 @@ export default function StaffChat({ lang }: { lang: number }) {
               </>
             )}
           </div>
-        ) : (
-          <div className={styles.info}>
+        ) : rooms.length ? (
+          <div className={styles.placeholder}>
+            <MessagesSquare size={32} aria-hidden="true" />
             {t(
               "Select a conversation to read the shared messages.",
               "เลือกห้องเพื่ออ่านข้อความที่ผู้โดยสารแชร์",
             )}
+          </div>
+        ) : (
+          <div className={styles.placeholder} role="status">
+            <Inbox size={34} aria-hidden="true" />
+            <b>
+              {data.rooms.length
+                ? t("No matching chats", "ไม่พบห้องที่ตรงกับตัวกรอง")
+                : t("The queue is empty.", "ไม่มีห้องในคิว")}
+            </b>
+            <p>
+              {data.rooms.length
+                ? t("Try changing the filters.", "ลองเปลี่ยนตัวกรองเพื่อดูห้องอื่น")
+                : t(
+                    "New conversations will appear here.",
+                    "เมื่อมีผู้โดยสารติดต่อเข้ามา ห้องแชตจะแสดงที่นี่",
+                  )}
+            </p>
           </div>
         )}
       </div>

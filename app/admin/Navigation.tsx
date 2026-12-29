@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@mui/material";
 import {
   Bell,
@@ -118,6 +118,10 @@ export default function Navigation({
   const { lang, t } = useAdmin();
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
+  const current = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    current.current?.scrollIntoView({ block: "nearest" });
+  }, [tab, open]);
   const title = t("Admin menu", "เมนูแอดมิน");
   return (
     <aside
@@ -148,6 +152,7 @@ export default function Navigation({
             {group.pages.map(({ id, label, icon: Icon }) => (
               <Button
                 key={id}
+                ref={tab === id ? current : undefined}
                 onClick={() => {
                   setOpen(false);
                   if (open) toggle.current?.focus();

@@ -84,7 +84,9 @@ function Workspace() {
     notifications: (
       <>
         {!data ? (
-          <CircularProgress />
+          <CircularProgress
+            aria-label={t("Loading notifications", "กำลังโหลดการแจ้งเตือน")}
+          />
         ) : !data.items.length ? (
           <p>{t("No notifications yet.", "ยังไม่มีการแจ้งเตือน")}</p>
         ) : (
@@ -216,7 +218,7 @@ export default function Admin() {
         )}
       </div>
       {session === undefined ? (
-        <CircularProgress />
+        <CircularProgress aria-label={t("Loading", "กำลังโหลด")} />
       ) : session ? (
         <AdminContext.Provider value={{ session, lang, t, notify }}>
           <Workspace />

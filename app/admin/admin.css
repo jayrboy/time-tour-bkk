@@ -1,6 +1,9 @@
 .tt-admin {
+  --admin-header-height: 68px;
+  display: flex;
+  flex-direction: column;
   background: #f4f7f5;
-  min-height: 100vh;
+  min-height: 100dvh;
   color: #153d38;
   font:
     16px/1.55 Arial,
@@ -16,7 +19,11 @@
   flex-wrap: wrap;
 }
 .tt-admin .desk-top {
-  padding: 14px 4vw;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  height: var(--admin-header-height);
+  padding: 0 24px;
   background: white;
   border-bottom: 1px solid #d8e5de;
 }
@@ -27,12 +34,17 @@
   margin-right: auto;
 }
 .tt-admin .desk {
+  flex: 1;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: clamp(224px, 17vw, 264px) minmax(0, 1fr);
+}
+.tt-admin > .MuiCircularProgress-root,
+.tt-admin .work > .MuiCircularProgress-root {
   margin: auto;
-  max-width: 1300px;
-  gap: 32px;
-  padding: 36px 4vw;
+}
+.tt-admin .work:has(> .MuiCircularProgress-root) {
+  display: flex;
+  flex-direction: column;
 }
 .tt-admin .login,
 .tt-admin .panel,
@@ -43,21 +55,22 @@
 }
 .tt-admin .admin-navigation {
   position: sticky;
-  top: 14px;
+  top: var(--admin-header-height);
   align-self: start;
-  max-height: calc(100dvh - 28px);
+  height: calc(100dvh - var(--admin-header-height));
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: #c9dcd5 transparent;
   background: white;
-  padding: 13px 10px;
-  border: 1px solid #d9e3dc;
-  border-radius: 16px;
+  padding: 16px 12px;
+  border-right: 1px solid #d8e5de;
 }
-.tt-admin .admin-navigation button {
+.tt-admin .admin-navigation nav button {
   width: 100%;
   justify-content: flex-start;
-  padding: 8px 13px;
+  padding: 6px 14px;
+  min-height: 36px;
   font-size: 14px;
   text-align: start;
 }
@@ -69,8 +82,8 @@
 }
 .tt-admin .admin-navigation section + section {
   border-top: 1px solid #e3ece7;
-  margin-top: 10px;
-  padding-top: 10px;
+  margin-top: 8px;
+  padding-top: 8px;
 }
 .tt-admin .admin-unread {
   margin-inline-start: auto;
@@ -115,7 +128,7 @@
   letter-spacing: 0.4px;
 }
 .tt-admin .login {
-  max-width: 420px;
+  width: min(420px, 100% - 32px);
   margin: 10vh auto;
   padding: 36px;
 }
@@ -154,7 +167,11 @@
   overflow-wrap: anywhere;
 }
 .tt-admin .work {
+  flex: 1;
   min-width: 0;
+  max-width: 1440px;
+  padding: clamp(22px, 2.5vw, 40px);
+  scroll-margin-top: var(--admin-header-height);
 }
 .tt-admin .actions {
   display: flex;
@@ -167,6 +184,9 @@
 }
 .tt-admin a {
   color: #00685b;
+}
+.tt-admin .panel:has(.qr-layout) {
+  max-width: 1060px;
 }
 .tt-admin .qr-layout {
   background: #f1f6f3;
@@ -202,6 +222,8 @@
   margin: 0;
   box-shadow: 0 2px 12px #153d381a;
   width: 100%;
+  max-width: 460px;
+  justify-self: center;
   background: white;
   aspect-ratio: 210 / 297;
 }
@@ -230,27 +252,30 @@
     padding: 16px;
     gap: 20px;
   }
-  .tt-admin .qr-paper {
-    max-width: 460px;
-    justify-self: center;
-  }
 }
 @media (max-width: 800px) {
   .tt-admin .desk {
-    display: block;
+    display: flex;
+    flex-direction: column;
     padding: 14px;
+  }
+  .tt-admin .work {
+    padding: 0;
   }
   .tt-admin .admin-navigation {
     position: static;
+    align-self: stretch;
+    height: auto;
     padding: 0;
     border: 0;
     margin-bottom: 20px;
     border-radius: 10px;
-    max-height: none;
   }
-  .tt-admin .admin-menu-toggle {
+  .tt-admin .admin-navigation .admin-menu-toggle {
     display: flex;
+    width: 100%;
     min-height: 44px;
+    justify-content: flex-start;
   }
   .tt-admin .admin-menu-toggle .MuiButton-endIcon {
     margin-inline-start: auto;
@@ -277,10 +302,13 @@
     width: 100%;
   }
   .tt-admin .login {
-    margin: 6vh 16px;
+    margin: 6vh auto;
     padding: 20px;
   }
   .tt-admin .desk-top {
+    position: static;
+    height: auto;
+    padding: 14px 4vw;
     gap: 6px;
   }
   .tt-admin h1 {

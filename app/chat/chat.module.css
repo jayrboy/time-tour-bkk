@@ -13,8 +13,7 @@
 .header,
 .actions,
 .chips,
-.compose,
-.filters {
+.compose {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -110,8 +109,7 @@
   margin-top: 6px;
 }
 .actions,
-.chips,
-.filters {
+.chips {
   flex-wrap: wrap;
 }
 .actions {
@@ -156,28 +154,74 @@
 }
 .staff {
   min-width: 0;
+  container-type: inline-size;
+  background: #fff;
+  border: 1px solid #d9e3dc;
+  border-radius: 16px;
+  overflow: hidden;
 }
-.filters {
-  padding: 10px 0;
+.filters,
+.transfer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 22px;
 }
-.filters select,
-.filters input {
-  max-width: 100%;
-  min-width: 0;
+.filters > :global(.MuiTextField-root) {
+  flex: 1 1 220px;
+}
+.transfer > :global(.MuiTextField-root) {
+  flex: 1 1 172px;
+}
+.transfer > :global(.MuiButton-root) {
+  flex-grow: 1;
 }
 .inbox {
+  --conversation-height: clamp(360px, 100dvh - 360px, 640px);
   display: grid;
-  grid-template-columns: minmax(190px, 32%) minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
+  grid-template-columns: clamp(220px, 32%, 360px) minmax(0, 1fr);
+  border-top: 1px solid #d9e3dc;
+}
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: #526e67;
+  gap: 8px;
+  min-height: 240px;
+  padding: 24px;
+  font-size: 15px;
+}
+.placeholder:only-child {
+  grid-column: 1 / -1;
+}
+.placeholder svg {
+  color: #00685b;
+  padding: 12px;
+  box-sizing: content-box;
+  background: #ecf6f2;
+  border-radius: 50%;
+  margin-bottom: 6px;
+}
+.placeholder b {
+  color: #153d38;
+  font-size: 18px;
 }
 .queue {
   overflow-y: auto;
-  max-height: 62dvh;
+  max-height: var(--conversation-height);
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  padding: 12px;
+  gap: 8px;
+  border-right: 1px solid #d9e3dc;
 }
 .queue button {
+  cursor: pointer;
+  overflow-wrap: anywhere;
   padding: 12px;
   border: 1px solid #d4e2dc;
   border-radius: 12px;
@@ -200,15 +244,34 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  height: min(630px, 67dvh);
+  height: var(--conversation-height);
+  overflow: auto;
 }
-@media (max-width: 650px) {
+@container (max-width: 680px) {
   .inbox {
+    --conversation-height: clamp(420px, 60dvh, 640px);
     grid-template-columns: minmax(0, 1fr);
   }
   .queue {
-    max-height: 160px;
+    max-height: 180px;
+    border-right: 0;
+    border-bottom: 1px solid #d9e3dc;
   }
+  .filters,
+  .transfer {
+    padding: 18px 14px;
+  }
+  .queue + .placeholder {
+    min-height: 128px;
+  }
+}
+@container (max-width: 420px) {
+  .transfer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 650px) {
   .header {
     padding: 12px;
   }

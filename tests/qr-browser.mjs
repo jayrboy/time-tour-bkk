@@ -76,8 +76,9 @@ try {
   const page = await browser.newPage({ locale: "th-TH" });
   page.setDefaultTimeout(12000);
   const errors = [];
+  const session = Promise.withResolvers();
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.route("**/*", (route) => {
+  await page.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     if (url.origin !== root.origin) {
@@ -87,7 +88,8 @@ try {
     if (!url.pathname.startsWith("/api/")) return route.continue();
     const action = request.postDataJSON()?.action;
     if (url.pathname === "/api/admin") {
-      if (action === "session")
+      if (action === "session") {
+        await session.promise;
         return route.fulfill({
           json: {
             user: { id: "admin", role: "admin" },
@@ -95,6 +97,7 @@ try {
             environment: "UAT",
           },
         });
+      }
       if (action === "notices") return route.fulfill({ json: { items: [] } });
     }
     errors.push("Unexpected API action " + action);
@@ -102,6 +105,31 @@ try {
   });
 
   await page.goto(new URL("/admin?area=qr-codes&lang=th", root).href);
+  const header = page.locator(".desk-top");
+  const spinner = page.getByRole("progressbar");
+  await spinner.waitFor();
+  for (const [width, height] of [
+    [360, 800],
+    [1904, 980],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const top = await header.boundingBox();
+    const ring = await spinner.boundingBox();
+    assert.ok(Math.abs(ring.x + ring.width / 2 - width / 2) < 1);
+    assert.ok(
+      Math.abs(ring.y + ring.height / 2 - (top.height + height) / 2) < 1,
+    );
+    assert.ok(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <= innerWidth &&
+          document.documentElement.scrollHeight <= innerHeight,
+      ),
+      "Loading must fit the viewport",
+    );
+  }
+  if (out) await page.screenshot({ path: out + "/loading-th.png" });
+  session.resolve();
   const field = page.locator('.work input[type="url"]');
   const preview = page.locator(".work").getByRole("img", { name: /QR/i });
   const downloads = page.locator(".work a[download]");
@@ -122,6 +150,23 @@ try {
   }
 
   await field.waitFor();
+  const sidebar = page.locator(".admin-navigation");
+  const rail = await sidebar.boundingBox();
+  const title = await page.locator(".work h1").boundingBox();
+  assert.equal(rail.x, 0);
+  assert.equal(rail.y, (await header.boundingBox()).height);
+  assert.ok(title.x > rail.width && title.x - rail.width <= 80);
+  if (out) await page.screenshot({ path: out + "/sidebar-th.png" });
+
+  await page.setViewportSize({ width: 1440, height: 540 });
+  await page.evaluate(() => window.scrollTo(0, 120));
+  assert.ok(await page.evaluate(() => scrollY > 0));
+  assert.equal((await header.boundingBox()).y, 0);
+  assert.equal(
+    (await sidebar.boundingBox()).y,
+    (await header.boundingBox()).height,
+  );
+  await page.evaluate(() => window.scrollTo(0, 0));
   assert.equal(await page.locator(".work input").count(), 1);
   assert.equal(await downloads.count(), 0);
   const target = "https://example.org/tours?car=1&lang=th#pickup";
@@ -131,6 +176,11 @@ try {
     ["mobile", 360],
   ]) {
     await page.setViewportSize({ width, height: 950 });
+    assert.equal(await sidebar.locator("nav").isVisible(), name === "desktop");
+    assert.equal(
+      await sidebar.locator(".admin-menu-toggle").isVisible(),
+      name === "mobile",
+    );
     assert.ok(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -172,7 +222,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "QR preview, desktop/mobile, A4 PDF destinations and stale link removal passed",
+    "Admin loading, sidebar, QR preview, A4 PDF destinations and stale link removal passed",
   );
 } finally {
   await browser.close();
