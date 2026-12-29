@@ -134,6 +134,7 @@ try {
                 count: 1,
                 children: 0,
                 total: 3300,
+                pickupPaymentPercent: 50,
                 subtotal: 3300,
                 discountAmount: 0,
               },
@@ -400,7 +401,37 @@ try {
   await field("Contact phone 2").fill("080 000 0000");
   assert.ok(await button("Publish").isEnabled());
   assert.match(await panel.innerText(), /Card payments are off/);
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(new URL("/admin?area=operations&lang=en", root).href);
+  await button("Change trip").waitFor();
+  await layout("bookings-wide");
+  const { left, right } = await field("Search bookings").evaluate((input) => {
+    const sidebar = document
+      .querySelector(".admin-navigation")
+      .getBoundingClientRect();
+    const search = input.closest(".panel").getBoundingClientRect();
+    return {
+      left: search.left - sidebar.right,
+      right: document.documentElement.clientWidth - search.right,
+    };
+  });
+  assert.ok(
+    left >= 0 && Math.abs(left - right) <= 1,
+    `Uneven booking panel gutters: ${left}px after sidebar, ${right}px on right`,
+  );
+  const booking = panel.getByRole("article");
+  const payment = booking.locator(".booking-payment");
+  assert.match(await payment.innerText(), /THB 1,650/);
+  const position = async (element) => (await element.boundingBox()).x;
+  const ref = booking.getByText("TTB-DEMO-001");
+  const contact = booking.locator("summary");
+  assert.ok((await position(ref)) < (await position(contact)));
+  assert.ok((await position(contact)) < (await position(payment)));
+  await page.setViewportSize({ width: 360, height: 800 });
+  await layout("bookings-mobile");
+  assert.equal(await position(ref), await position(payment));
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await layout("bookings-laptop");
   await button("Change trip").click();
   assert.match(await panel.innerText(), /Historic pickup/);
   const pickup = panel.locator('select[name="pickupId"]');

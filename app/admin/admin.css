@@ -169,7 +169,6 @@
 .tt-admin .work {
   flex: 1;
   min-width: 0;
-  max-width: 1440px;
   padding: clamp(22px, 2.5vw, 40px);
   scroll-margin-top: var(--admin-header-height);
 }
@@ -185,8 +184,35 @@
 .tt-admin a {
   color: #00685b;
 }
-.tt-admin .panel:has(.qr-layout) {
-  max-width: 1060px;
+.tt-admin .booking-overview {
+  display: grid;
+  gap: 16px;
+}
+.tt-admin .booking-overview > div {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.tt-admin .booking-total {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 1150px) {
+  .tt-admin .booking-overview {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(250px, 1fr);
+    gap: 24px;
+  }
+  .tt-admin .booking-overview > div + div {
+    padding-inline-start: 24px;
+    border-inline-start: 1px solid #d9e3dc;
+  }
+  .tt-admin .booking-payment {
+    text-align: end;
+  }
+  .tt-admin .booking-actions {
+    justify-content: flex-end;
+  }
 }
 .tt-admin .qr-layout {
   background: #f1f6f3;

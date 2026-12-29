@@ -279,59 +279,66 @@ function Reservation({
       : t("Change requested", "ขอเลื่อนวัน");
   return (
     <article className="panel">
-      <div className="row">
-        <b>{row.ref}</b>
-        <Chip
-          size="small"
-          color={confirmed ? "success" : "default"}
-          label={
-            confirmed ? t("Confirmed", "ยืนยันแล้ว") : t("Cancelled", "ยกเลิกแล้ว")
-          }
-        />
-        {row.changeRequested && (
-          <Chip size="small" color="warning" label={requested} />
-        )}
-        <small>
-          {row.channel} · {row.locale === "th-TH" ? "TH" : "EN"}
-        </small>
-      </div>
-      <div>
-        <h3>
-          {row.tourName?.[lang] || tours[row.trip]?.name[lang]} ·{" "}
-          {money(row.total, lang)}
-        </h3>
-        <p>
-          {calendarDate(row.date, lang)} · {row.meetTime} · {row.pickup[lang]}
-          {row.pickupAddress && " · " + row.pickupAddress}
-        </p>
-        {row.planName?.[lang] && <p>{row.planName[lang]}</p>}
-        {row.largeBags !== undefined && (
+      <div className="booking-overview">
+        <div>
+          <div className="row">
+            <b>{row.ref}</b>
+            <Chip
+              size="small"
+              color={confirmed ? "success" : "default"}
+              label={
+                confirmed
+                  ? t("Confirmed", "ยืนยันแล้ว")
+                  : t("Cancelled", "ยกเลิกแล้ว")
+              }
+            />
+            {row.changeRequested && (
+              <Chip size="small" color="warning" label={requested} />
+            )}
+            <small>
+              {row.channel} · {row.locale === "th-TH" ? "TH" : "EN"}
+            </small>
+          </div>
+          <h3>{row.tourName?.[lang] || tours[row.trip]?.name[lang]}</h3>
           <p>
-            {t("Large suitcases", "กระเป๋าเดินทางใบใหญ่")} · {row.largeBags}
+            {calendarDate(row.date, lang)} · {row.meetTime} · {row.pickup[lang]}
+            {row.pickupAddress && " · " + row.pickupAddress}
           </p>
-        )}
-        <p>
-          {row.days && row.days > 1 && row.days + t(" days · ", " วัน · ")}
-          {row.count} {t("travellers", "คน")} · {t("Children", "เด็ก")}{" "}
-          {row.children} · {t("Payment pending", "ยังไม่ได้ชำระเงิน")}
-        </p>
-        {confirmed && row.pickupPaymentPercent !== undefined && (
+          {row.planName?.[lang] && <p>{row.planName[lang]}</p>}
+        </div>
+        <div>
+          <details>
+            <summary>{row.name || t("Contact details", "ข้อมูลติดต่อ")}</summary>
+            <p>
+              {row.email} {row.phone && " · " + row.phone}
+            </p>
+            <small>
+              {t("Subtotal", "ยอดก่อนลด")} {money(row.subtotal, lang)} ·{" "}
+              {t("Discount", "ส่วนลด")} {money(row.discountAmount, lang)}
+            </small>
+          </details>
           <p>
-            {t("Due at pickup", "ชำระเมื่อไปรับ")} ({row.pickupPaymentPercent}%) ·{" "}
-            {money(pickupDue(row.total, row.pickupPaymentPercent), lang)}
+            {row.days && row.days > 1 && row.days + t(" days · ", " วัน · ")}
+            {row.count} {t(row.count === 1 ? "traveller" : "travellers", "คน")}{" "}
+            · {t("Children", "เด็ก")} {row.children}
           </p>
-        )}
+          {row.largeBags !== undefined && (
+            <p>
+              {t("Large suitcases", "กระเป๋าเดินทางใบใหญ่")} · {row.largeBags}
+            </p>
+          )}
+        </div>
+        <div className="booking-payment">
+          <strong className="booking-total">{money(row.total, lang)}</strong>
+          {confirmed && <small>{t("Payment pending", "ยังไม่ได้ชำระเงิน")}</small>}
+          {confirmed && row.pickupPaymentPercent !== undefined && (
+            <p>
+              {t("Due at pickup", "ชำระเมื่อไปรับ")} ({row.pickupPaymentPercent}%)
+              · {money(pickupDue(row.total, row.pickupPaymentPercent), lang)}
+            </p>
+          )}
+        </div>
       </div>
-      <details>
-        <summary>{row.name || t("Contact details", "ข้อมูลติดต่อ")}</summary>
-        <p>
-          {row.email} {row.phone && " · " + row.phone}
-        </p>
-        <small>
-          {t("Subtotal", "ยอดก่อนลด")} {money(row.subtotal, lang)} ·{" "}
-          {t("Discount", "ส่วนลด")} {money(row.discountAmount, lang)}
-        </small>
-      </details>
       {row.changeRequested && (
         <div className="preview">
           {requested}
@@ -344,7 +351,7 @@ function Reservation({
         </p>
       )}
       {confirmed && !mode && (
-        <div className="actions">
+        <div className="actions booking-actions">
           <Button disabled={busy} onClick={() => setMode("reschedule")}>
             {t("Change trip", "เปลี่ยนวันหรือจุดรับ")}
           </Button>
