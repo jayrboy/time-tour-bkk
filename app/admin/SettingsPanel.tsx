@@ -207,7 +207,7 @@ function Editor({
           <>
             {toggle("chat", t("Passenger chat", "แชตผู้โดยสาร"))}
             {toggle("ai", t("Automatic replies", "ตอบกลับอัตโนมัติ"))}
-            {toggle("qr", t("QR entry", "สแกน QR"))}
+            {toggle("qr", t("QR redirects (/q/)", "ลิงก์ป้าย QR เดิม (/q/)"))}
             {number(
               "quoteMinutes",
               t("Quote validity · 1–60 minutes", "อายุใบเสนอราคา 1–60 นาที"),

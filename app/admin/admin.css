@@ -131,6 +131,43 @@
 .tt-admin a {
   color: #00685b;
 }
+.tt-admin .qr-placeholder,
+.tt-admin .qr-result {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: #f4f8f6;
+  padding: 24px;
+}
+.tt-admin .qr-placeholder {
+  flex-direction: column;
+  gap: 12px;
+  min-height: 180px;
+  color: #536d65;
+  font-size: 14px;
+  text-align: center;
+  border: 1px dashed #b5cfc5;
+}
+.tt-admin .qr-result {
+  flex-wrap: wrap;
+  gap: 24px 36px;
+}
+.tt-admin .qr-result img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #d9e3dc;
+}
+.tt-admin .qr-files {
+  display: grid;
+  gap: 12px;
+  text-align: center;
+  width: min(100%, 224px);
+}
+.tt-admin .qr-files .MuiButton-contained {
+  color: white;
+}
 @media (max-width: 800px) {
   .tt-admin .desk {
     display: block;

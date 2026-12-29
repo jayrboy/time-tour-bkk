@@ -1,7 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
+import Image from "next/image";
+import { Download, Link2, QrCode, X } from "lucide-react";
 import {
   Button,
+  IconButton,
+  InputAdornment,
+  LinearProgress,
   TextField,
   MenuItem,
   FormControlLabel,
@@ -13,12 +18,10 @@ import {
   fromBangkokInput,
   localTime,
   roles,
-  type Sign,
   type Account,
 } from "../platform";
 import { useAdmin, useResource, useSave, api } from "./client";
 import QRCode from "qrcode";
-import { trips } from "../trips";
 
 function TimeField({
   value,
@@ -39,195 +42,162 @@ function TimeField({
     />
   );
 }
-const blank: Sign = {
-  code: "",
-  label: ["", ""],
-  location: "",
-  enabled: true,
-  trip: 0,
-  destination: "TOURS",
-  startsAt: "",
-  expiresAt: "",
-};
-function Code({ code }: { code: string }) {
+
+// Version 40 at the encoder's default M level holds at most 5,596 digits.
+// Skip oversized pastes before segmentation. The encoder checks exact capacity.
+const maxQrCharacters = 5596;
+
+function webAddress(value: string) {
+  if (!/^https?:\/\/[^/]/i.test(value) || /[\s\\]/.test(value)) return null;
+  try {
+    const address = new URL(value);
+    return address.username || address.password ? null : address;
+  } catch {
+    return null;
+  }
+}
+
+function QrPreview({ url, host }: { url: string; host: string }) {
   const { t } = useAdmin();
-  const [image, setImage] = useState({ url: "", png: "", svg: "" });
+  const [image, setImage] = useState<{ png: string; svg: string } | null>();
   useEffect(() => {
-    let active = true;
-    const url = location.origin + "/q/" + code;
-    Promise.all([
-      QRCode.toDataURL(url, { width: 640 }),
-      QRCode.toString(url, { type: "svg" }),
-    ]).then(([png, svg]) => {
-      if (active)
+    const timer = setTimeout(async () => {
+      try {
+        const [png, svg] = await Promise.all([
+          QRCode.toDataURL(url, { width: 1024 }),
+          QRCode.toString(url, { type: "svg" }),
+        ]);
         setImage({
-          url,
           png,
           svg: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg),
         });
-    });
-    return () => {
-      active = false;
-    };
-  }, [code]);
-  if (!image.url) return null;
-  return (
-    <div className="row">
-      <div
-        style={{
-          width: 156,
-          height: 156,
-          background: "url(" + image.png + ") center / contain",
-        }}
-        role="img"
-        aria-label={"QR " + code}
+      } catch {
+        setImage(null);
+      }
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [url]);
+
+  if (image === null)
+    return (
+      <Alert severity="error">
+        {t(
+          "Could not create a QR code. Try a shorter URL.",
+          "สร้าง QR Code ไม่สำเร็จ ลองใช้ URL ที่สั้นลง",
+        )}
+      </Alert>
+    );
+  if (!image)
+    return (
+      <LinearProgress
+        aria-label={t("Generating QR code", "กำลังสร้าง QR Code")}
       />
-      <div>
-        <p>
-          <a href={image.url} target="_blank" rel="noreferrer">
-            {image.url}
-          </a>
-        </p>
-        <div className="row">
-          <Button onClick={() => navigator.clipboard.writeText(image.url)}>
-            {t("Copy link", "คัดลอกลิงก์")}
-          </Button>
-          <a download={code + ".png"} href={image.png}>
-            PNG
-          </a>
-          <a download={code + ".svg"} href={image.svg}>
-            SVG
-          </a>
-        </div>
+    );
+  return (
+    <div className="qr-result">
+      <Image
+        src={image.png}
+        alt={t("QR code for ", "QR Code สำหรับ ") + host}
+        unoptimized
+        width={224}
+        height={224}
+      />
+      <div className="qr-files">
+        <strong>{host}</strong>
+        <Button
+          variant="contained"
+          startIcon={<Download size={18} />}
+          href={image.png}
+          download="timetourbkk-qr.png"
+        >
+          {t("Download PNG", "ดาวน์โหลด PNG")}
+        </Button>
+        <Button
+          variant="outlined"
+          startIcon={<Download size={18} />}
+          href={image.svg}
+          download="timetourbkk-qr.svg"
+        >
+          {t("Download SVG", "ดาวน์โหลด SVG")}
+        </Button>
       </div>
     </div>
   );
 }
-export function Signs() {
-  const { lang, t } = useAdmin();
-  const { data, refresh } = useResource<{ items: Sign[] }>("signs");
-  const { save, busy } = useSave(refresh);
-  const [sign, setSign] = useState<Sign>(blank);
-  const [editing, setEditing] = useState(false);
-  const edit = (value: Partial<Sign>) => setSign({ ...sign, ...value });
-  function select(s: Sign) {
-    setSign(s);
-    setEditing(!!s.code);
-  }
+
+export function QrGenerator() {
+  const { t } = useAdmin();
+  const [value, setValue] = useState("");
+  const url = value.trim();
+  const address = webAddress(url);
+  const invalid = !!url && !address;
   return (
-    <>
-      <div className="panel">
-        <TextField
-          select
-          label={t("Choose a sign", "เลือกป้าย")}
-          value={editing ? sign.code : ""}
-          onChange={(e) =>
-            select(data?.items.find((s) => s.code === e.target.value) ?? blank)
-          }
-        >
-          <MenuItem value="">{t("Create new", "สร้างป้ายใหม่")}</MenuItem>
-          {data?.items.map((s) => (
-            <MenuItem key={s.code} value={s.code}>
-              {s.label[lang]} · {s.code}
-            </MenuItem>
-          ))}
-        </TextField>
-        <div className="row">
-          <TextField
-            label={t("Code", "รหัส")}
-            value={sign.code}
-            disabled={editing}
-            onChange={(e) => edit({ code: e.target.value })}
-          />
-          <TextField
-            label={t("Location", "ตำแหน่งติดตั้ง")}
-            value={sign.location}
-            onChange={(e) => edit({ location: e.target.value })}
-          />
-        </div>
-        <div className="row">
-          {sign.label.map((label, i) => (
-            <TextField
-              key={i}
-              label={i ? "ชื่อป้าย TH" : "Label EN"}
-              value={label}
-              onChange={(e) =>
-                edit({
-                  label: sign.label.map((s, j) =>
-                    i === j ? e.target.value : s,
-                  ),
-                })
-              }
-            />
-          ))}
-        </div>
-        <div className="row">
-          <TextField
-            select
-            label={t("Destination", "ปลายทาง")}
-            value={sign.destination}
-            onChange={(e) => edit({ destination: e.target.value })}
-          >
-            {["HOME", "TOURS", "TOUR_DETAIL", "MY_TRIP", "CHAT"].map((d) => (
-              <MenuItem key={d} value={d}>
-                {d}
-              </MenuItem>
-            ))}
-          </TextField>
-          {sign.destination === "TOUR_DETAIL" && (
-            <TextField
-              select
-              label={t("Tour", "ทัวร์")}
-              value={sign.trip}
-              onChange={(e) => edit({ trip: +e.target.value })}
-            >
-              {trips.map((s, i) => (
-                <MenuItem key={i} value={i}>
-                  {s.name[lang]}
-                </MenuItem>
-              ))}
-            </TextField>
-          )}
-        </div>
-        <div className="row">
-          <TimeField
-            label={t("Start", "เริ่ม")}
-            value={sign.startsAt}
-            change={(startsAt) => edit({ startsAt })}
-          />
-          <TimeField
-            label={t("End", "สิ้นสุด")}
-            value={sign.expiresAt}
-            change={(expiresAt) => edit({ expiresAt })}
-          />
-        </div>
-        <FormControlLabel
-          label={t("Enabled", "เปิดใช้")}
-          control={
-            <Checkbox
-              checked={sign.enabled}
-              onChange={(e) => edit({ enabled: e.target.checked })}
-            />
-          }
-        />
-        <Button
-          variant="contained"
-          disabled={
-            busy ||
-            !sign.code ||
-            (!editing && data?.items.some((s) => s.code === sign.code))
-          }
-          onClick={async () => {
-            if (await save("sign", { value: sign })) setEditing(true);
-          }}
-        >
-          {t("Save sign", "บันทึกป้าย")}
-        </Button>
-        {editing && <Code key={sign.code} code={sign.code} />}
+    <div className="panel">
+      <TextField
+        type="url"
+        label={t("Destination URL", "URL ปลายทาง")}
+        placeholder="https://time-tour-bkk.vercel.app/"
+        autoComplete="off"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        error={invalid}
+        helperText={
+          invalid
+            ? t(
+                "Enter a valid http:// or https:// URL without login details.",
+                "กรอก URL ที่ขึ้นต้นด้วย http:// หรือ https:// โดยไม่ใส่ชื่อผู้ใช้หรือรหัสผ่านในลิงก์",
+              )
+            : t(
+                "Paste a link to generate your QR code automatically.",
+                "วางลิงก์เพื่อสร้าง QR Code อัตโนมัติ",
+              )
+        }
+        slotProps={{
+          htmlInput: { autoCapitalize: "none", spellCheck: false },
+          input: {
+            startAdornment: (
+              <InputAdornment position="start">
+                <Link2 size={20} />
+              </InputAdornment>
+            ),
+            endAdornment: value && (
+              <InputAdornment position="end">
+                <IconButton
+                  edge="end"
+                  aria-label={t("Clear URL", "ล้าง URL")}
+                  onClick={() => setValue("")}
+                >
+                  <X size={18} />
+                </IconButton>
+              </InputAdornment>
+            ),
+          },
+        }}
+      />
+      <div aria-live="polite">
+        {address && url.length <= maxQrCharacters ? (
+          <QrPreview key={url} url={url} host={address.host} />
+        ) : address ? (
+          <Alert severity="error">
+            {t(
+              "URL too long. Try a shorter link.",
+              "URL ยาวเกินไป ลองใช้ลิงก์ที่สั้นลง",
+            )}
+          </Alert>
+        ) : (
+          <div className="qr-placeholder">
+            <QrCode size={40} strokeWidth={1.5} aria-hidden="true" />
+            {t(
+              "QR preview and PNG / SVG downloads",
+              "ตัวอย่าง QR Code และไฟล์ดาวน์โหลด PNG / SVG",
+            )}
+          </div>
+        )}
       </div>
-    </>
+    </div>
   );
 }
+
 type Bulletin = {
   _id: string;
   headline: string[];
