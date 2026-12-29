@@ -4,6 +4,7 @@ import { login, logout, staff, users, changeAccount } from "../../server/auth";
 import { db } from "../../server/db";
 import { emailStatus } from "../../server/email";
 import { storageStatus } from "../../server/storage";
+import { customers, customerHistory } from "../../server/customers";
 import { environment, secureRequest } from "../../server/hosting";
 import {
   allowed,
@@ -117,6 +118,10 @@ export async function POST(req: NextRequest) {
     if (!admin) return denied();
     let target: string;
     switch (action) {
+      case "customers":
+        return json(await customers(body));
+      case "customerHistory":
+        return json(await customerHistory(body));
       case "storage":
         return json(await storageStatus());
       case "accounts":

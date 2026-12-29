@@ -34,7 +34,6 @@
   gap: 32px;
   padding: 36px 4vw;
 }
-.tt-admin aside,
 .tt-admin .login,
 .tt-admin .panel,
 .tt-admin .notice {
@@ -42,12 +41,47 @@
   flex-direction: column;
   gap: 16px;
 }
-.tt-admin aside {
-  gap: 3px;
+.tt-admin .admin-navigation {
+  position: sticky;
+  top: 14px;
+  align-self: start;
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #c9dcd5 transparent;
+  background: white;
+  padding: 13px 10px;
+  border: 1px solid #d9e3dc;
+  border-radius: 16px;
 }
-.tt-admin aside button {
+.tt-admin .admin-navigation button {
+  width: 100%;
   justify-content: flex-start;
-  padding: 9px 14px;
+  padding: 8px 13px;
+  font-size: 14px;
+  text-align: start;
+}
+.tt-admin .admin-navigation h2 {
+  font-size: 13px;
+  font-weight: 650;
+  color: #526e67;
+  margin: 2px 10px 5px;
+}
+.tt-admin .admin-navigation section + section {
+  border-top: 1px solid #e3ece7;
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.tt-admin .admin-unread {
+  margin-inline-start: auto;
+  color: #81421d;
+  background: #ffedda;
+  padding: 2px 7px;
+  border-radius: 14px;
+  font-size: 12px;
+}
+.tt-admin .admin-menu-toggle {
+  display: none;
 }
 .tt-admin .login,
 .tt-admin .panel,
@@ -206,14 +240,35 @@
     display: block;
     padding: 14px;
   }
-  .tt-admin aside {
-    flex-direction: row;
-    overflow-x: auto;
-    margin-bottom: 24px;
-    padding-bottom: 8px;
+  .tt-admin .admin-navigation {
+    position: static;
+    padding: 0;
+    border: 0;
+    margin-bottom: 20px;
+    border-radius: 10px;
+    max-height: none;
   }
-  .tt-admin aside button {
-    flex-shrink: 0;
+  .tt-admin .admin-menu-toggle {
+    display: flex;
+    min-height: 44px;
+  }
+  .tt-admin .admin-menu-toggle .MuiButton-endIcon {
+    margin-inline-start: auto;
+  }
+  .tt-admin .admin-menu-toggle[aria-expanded="true"] .MuiButton-endIcon {
+    transform: rotate(180deg);
+  }
+  .tt-admin .admin-navigation nav {
+    display: none;
+    padding: 12px;
+    max-height: 60dvh;
+    overflow-y: auto;
+  }
+  .tt-admin .admin-navigation nav.is-open {
+    display: block;
+  }
+  .tt-admin .admin-navigation nav button {
+    min-height: 44px;
   }
   .tt-admin .panel {
     padding: 16px;

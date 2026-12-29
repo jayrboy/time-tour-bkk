@@ -22,35 +22,14 @@ import Access from "./Access";
 import PasswordField from "./PasswordField";
 import DatabaseStatus from "./DatabaseStatus";
 import Operations from "./Operations";
+import Customers from "./Customers";
+import Navigation, { menuFor } from "./Navigation";
+import Workflow from "./Workflow";
 import { News, QrGenerator, Deliveries, History, Integrations } from "./Tools";
 import type { Notice } from "../server/notifications";
 import { localTime } from "../platform";
 import "./admin.css";
 
-const pages = [
-  ["notifications", "Notifications", "แจ้งเตือน", "all"],
-  ["operations", "Bookings & fleet", "การจองและรถ", "admin"],
-  ["master-data", "Master data", "ข้อมูลหลัก", "admin"],
-  ["tours", "Tour programmes", "โปรแกรมทัวร์", "admin"],
-  ["pricing", "Pricing", "ราคาและส่วนลด", "admin"],
-  ["inbox", "Staff chat", "แชตเจ้าหน้าที่", "admin staff"],
-  ["announcements", "Announcements", "ข่าวภายใน", "admin"],
-  ["qr-codes", "Create QR code", "สร้าง QR Code", "admin"],
-  ["notifications/templates", "Templates", "แม่แบบข้อความ", "admin"],
-  ["notifications/rules", "Reminders", "การแจ้งเตือนทริป", "admin"],
-  ["email", "Email settings", "ตั้งค่าการส่งอีเมล", "admin"],
-  ["storage", "Database usage", "การใช้งานฐานข้อมูล", "admin"],
-  ["notifications/deliveries", "Email log", "ประวัติอีเมล", "admin"],
-  ["developer/settings", "Developer settings", "ค่าระบบ", "developer"],
-  ["developer/integrations", "Integrations", "การเชื่อมต่อ", "developer"],
-  [
-    "developer/history",
-    "Revision history",
-    "ประวัติการแก้ไข",
-    "admin developer viewer",
-  ],
-  ["access", "Access", "สิทธิ์ผู้ใช้", "admin"],
-];
 function Workspace() {
   const {
     lang,
@@ -59,9 +38,8 @@ function Workspace() {
     notify,
   } = useAdmin();
   const [area, setArea] = useState("notifications");
-  const allowed = pages.filter(
-    (p) => p[3] === "all" || p[3].split(" ").includes(user.role),
-  );
+  const groups = menuFor(user.role);
+  const allowed = groups.flatMap((group) => group.pages);
   const { data, refresh } = useResource<{ items: Notice[] }>(
     "notices",
     "admin",
@@ -82,13 +60,18 @@ function Workspace() {
     };
   }, []);
   function go(target: string) {
-    history.pushState(null, "", "/admin?area=" + target);
-    setArea(target);
+    if (target !== area) {
+      history.pushState(null, "", "/admin?area=" + target);
+      setArea(target);
+    }
+    window.scrollTo(0, 0);
   }
-  const active = allowed.find((p) => p[0] === area) ?? allowed[0];
-  const tab = active[0];
+  const active = allowed.find((p) => p.id === area) ?? allowed[0];
+  const tab = active.id;
   const panels: Record<string, React.ReactNode> = {
+    workflow: <Workflow go={go} />,
     operations: <Operations />,
+    customers: <Customers />,
     inbox: <StaffChat lang={lang} />,
     announcements: <News />,
     "qr-codes": <QrGenerator />,
@@ -133,23 +116,12 @@ function Workspace() {
   };
   return (
     <div className="desk">
-      <aside>
-        {allowed.map((p) => (
-          <Button
-            key={p[0]}
-            onClick={() => go(p[0])}
-            variant={tab === p[0] ? "contained" : "text"}
-          >
-            {p[1 + lang]}
-            {p[0] === "notifications" && unread ? " (" + unread + ")" : ""}
-          </Button>
-        ))}
-      </aside>
+      <Navigation {...{ groups, tab, unread, go }} />
       <section className="work">
         <small>
           {environment} / {user.id} · {user.role}
         </small>
-        <h1>{active[1 + lang]}</h1>
+        <h1>{active.label[lang]}</h1>
         {panels[tab] ?? <SettingsPanel key={tab} area={tab} />}
       </section>
     </div>

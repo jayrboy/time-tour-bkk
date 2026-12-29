@@ -20,6 +20,7 @@
     "test:email": "node tests/email-browser.mjs",
     "test:reviews": "node tests/reviews-browser.mjs",
     "test:access": "node tests/admin-access-browser.mjs",
+    "test:customers": "node tests/admin-customers-browser.mjs",
     "test:previews": "node tests/config-preview-browser.mjs && node tests/news-preview-browser.mjs",
     "dev": "next dev",
     "build": "next build",

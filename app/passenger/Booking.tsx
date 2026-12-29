@@ -665,6 +665,12 @@ export function Checkout({
       <QuoteInfo lang={lang} quote={quote} />
       <Included lang={lang} airport={tour.kind === "airport"} />
       <h3>{t("Contact details", "ข้อมูลติดต่อ")}</h3>
+      <p className="tt-note">
+        {t(
+          "We use your contact details to manage your trip. We group bookings by email to review booking history and improve our tours.",
+          "เราใช้ข้อมูลติดต่อเพื่อดูแลทริป และจัดกลุ่มการจองตามอีเมลเพื่อดูประวัติการจองและปรับปรุงบริการทัวร์",
+        )}
+      </p>
       <fieldset className="tt-contact" disabled={busy}>
         <TextField
           required
