@@ -39,6 +39,7 @@ try {
   page.setDefaultTimeout(10000);
   const errors = [],
     writes = [];
+  const probe = randomUUID();
   let signedIn = false;
   let stats = storage,
     accounts;
@@ -46,7 +47,17 @@ try {
   await page.route("**/*", (route) => {
     const request = route.request(),
       url = new URL(request.url());
-    if (url.origin !== root.origin) return route.abort();
+    if (
+      url.origin !== root.origin ||
+      JSON.stringify([
+        url.href,
+        request.headers(),
+        request.postData(),
+      ]).includes(probe)
+    ) {
+      errors.push("Unexpected external request or database credentials sent");
+      return route.abort();
+    }
     if (!url.pathname.startsWith("/api/")) return route.continue();
     if (url.pathname === "/api/admin" && request.method() === "POST") {
       const body = request.postDataJSON();
@@ -161,6 +172,79 @@ try {
     ])
       assert.ok(text.includes(expected), expected);
     await checkLayout("storage-" + lang);
+    const configure = panel.getByRole("button", {
+      name: th ? "ตั้งค่าการเชื่อมต่อ" : "Configure connection",
+    });
+    await configure.click();
+    const connection = page.getByRole("dialog");
+    await connection.waitFor();
+    if (!th) {
+      // Capture only dummy data in this page, leaving the system clipboard untouched.
+      await page.evaluate(() => {
+        navigator.clipboard.writeText = async (text) => {
+          window.copiedUri = text;
+        };
+      });
+      const input = (label) =>
+        connection.getByLabel(label).and(page.locator("input"));
+      const uri = input(/^MongoDB URI/);
+      const copy = connection.getByRole("button", { name: "Copy URI" });
+      const manual = connection.getByRole("tab", {
+        name: "Username and password",
+      });
+      const host = "cluster0.example.mongodb.net";
+      assert.equal(await uri.getAttribute("type"), "password");
+      for (const value of [
+        "https://example.org",
+        `mongodb+srv://user:${probe}@${host}/other`,
+      ]) {
+        await uri.fill(value);
+        assert.ok(await copy.isDisabled());
+      }
+      const link = `mongodb+srv://user:${probe}@${host}/?appName=TimeTour`;
+      await uri.fill(link);
+      await copy.click();
+      assert.equal(await page.evaluate(() => window.copiedUri), link);
+      assert.equal(await uri.getAttribute("type"), "password");
+      await manual.click();
+      const user = input(/^Username/);
+      const pass = input(/^Password/);
+      assert.equal(await pass.getAttribute("type"), "password");
+      await input(/^Cluster host/).fill(host);
+      await user.fill(probe + "@tour");
+      await pass.fill(probe + ":/@?#");
+      await copy.click();
+      const copied = new URL(await page.evaluate(() => window.copiedUri));
+      assert.equal(copied.protocol, "mongodb+srv:");
+      assert.equal(copied.host, host);
+      assert.equal(copied.username, probe + "%40tour");
+      assert.equal(copied.password, probe + "%3A%2F%40%3F%23");
+      assert.equal(copied.pathname, "/timetourbkk");
+      await connection.evaluate((el, id) => {
+        if (
+          el.scrollWidth > el.clientWidth + 1 ||
+          document.documentElement.scrollWidth > innerWidth
+        )
+          throw Error("Connection dialog exceeds phone width");
+        const state = [
+          localStorage,
+          sessionStorage,
+          document.cookie,
+          location.href,
+        ];
+        if (JSON.stringify(state).includes(id))
+          throw Error("Database credentials persisted in browser");
+      }, probe);
+      await page.keyboard.press("Escape");
+      await connection.waitFor({ state: "hidden" });
+      await configure.click();
+      assert.equal(await uri.inputValue(), "");
+      await manual.click();
+      assert.equal(await user.inputValue(), "");
+      assert.equal(await pass.inputValue(), "");
+    }
+    await page.keyboard.press("Escape");
+    await connection.waitFor({ state: "hidden" });
     stats = { ...storage, dataBytes: null, indexBytes: null };
     await reload.click();
     await panel.getByRole("alert").filter({ hasText: "dbStats" }).waitFor();
@@ -288,7 +372,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Thai and English storage, refresh, warnings, password visibility, protected access and account CRUD passed.",
+    "Storage, local MongoDB URI preparation, refresh, warnings, password visibility, protected access and account CRUD passed.",
   );
 } finally {
   await browser.close();

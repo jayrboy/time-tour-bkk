@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Alert, Button, LinearProgress } from "@mui/material";
 import { Database, Network, RefreshCw } from "lucide-react";
 import { useAdmin, useResource } from "./client";
+import DatabaseConnection from "./DatabaseConnection";
 import styles from "./ConfigPreview.module.css";
 
 type Storage = {
@@ -221,15 +222,18 @@ export default function DatabaseStatus() {
             <Database size={19} />
             {data?.database || "MongoDB"}
           </h3>
-          <Button
-            variant="outlined"
-            size="small"
-            onClick={reload}
-            disabled={busy}
-            startIcon={<RefreshCw size={16} />}
-          >
-            {t("Refresh", "รีเฟรช")}
-          </Button>
+          <div className="actions">
+            <DatabaseConnection />
+            <Button
+              variant="outlined"
+              size="small"
+              onClick={reload}
+              disabled={busy}
+              startIcon={<RefreshCw size={16} />}
+            >
+              {t("Refresh", "รีเฟรช")}
+            </Button>
+          </div>
         </div>
         {busy && <LinearProgress aria-label={t("Refreshing", "กำลังรีเฟรช")} />}
         {data ? (
