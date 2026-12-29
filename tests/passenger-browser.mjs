@@ -103,15 +103,93 @@ try {
   await page.getByText(/No bookings on this device/).waitFor();
   assert.equal(await page.locator(".tt-content details").count(), 1);
   await page.getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("combobox", { name: "Destination" }).fill("Ayut");
+  const destination = page.getByRole("combobox", { name: "Destination" });
+  const tourTitles = page.locator(".tt-card h3");
+  const allTitles = await tourTitles.allTextContents();
+  assert.equal(new Set(allTitles).size, allTitles.length);
+  const country = page.locator(".tt-country");
+  const provinces = country.locator(".tt-provinces button");
+  const stops = country.locator(".tt-stops button");
+  const showAll = async () => {
+    await page
+      .locator(".tt-result-title")
+      .getByRole("button", { name: "Show all" })
+      .click();
+    await provinces.first().waitFor();
+    assert.deepEqual(await tourTitles.allTextContents(), allTitles);
+    assert.equal(await destination.inputValue(), "Anywhere");
+  };
+  await page.getByRole("button", { name: "View map" }).click();
+  await country.scrollIntoViewIfNeeded();
+  await provinces.first().waitFor();
+  const provinceNames = await provinces.allInnerTexts();
+  assert.equal(new Set(provinceNames).size, provinceNames.length);
+  // The tile server is blocked. Labels and the keyboard list still work.
+  await page.waitForFunction(() => {
+    const map = document.querySelector(".tt-country .tt-tour-map");
+    if (!map) return false;
+    const bounds = map.getBoundingClientRect();
+    const visible = Array.from(map.querySelectorAll(".tt-map-label"))
+      .filter((label) => label.checkVisibility({ opacityProperty: true }))
+      .map((label) => label.getBoundingClientRect())
+      .filter(
+        (box) =>
+          box.width &&
+          box.height &&
+          box.right > bounds.left &&
+          box.left < bounds.right &&
+          box.bottom > bounds.top &&
+          box.top < bounds.bottom,
+      );
+    return (
+      visible.length >= 2 &&
+      visible.every((a, i) =>
+        visible
+          .slice(i + 1)
+          .every(
+            (b) =>
+              Math.min(a.right, b.right) - Math.max(a.left, b.left) <= 1 ||
+              Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) <= 1,
+          ),
+      )
+    );
+  });
+  await snapshot("map-overview");
+  const chonBuri = provinces.filter({ hasText: "Chon Buri" });
+  await chonBuri.focus();
+  await page.keyboard.press("Enter");
+  await stops.nth(5).waitFor();
+  assert.equal(await stops.count(), 6);
+  assert.equal(await destination.inputValue(), "Chon Buri");
+  assert.deepEqual((await tourTitles.allTextContents()).sort(), [
+    "Bang Saen seaside",
+    "Pattaya Coast Escape",
+  ]);
+  await stops.filter({ hasText: "Bang Saen Beach" }).press("Space");
+  await country
+    .locator('.tt-stops button[aria-pressed="true"]')
+    .filter({ hasText: "Bang Saen Beach" })
+    .waitFor();
+  assert.equal(await tourTitles.count(), 2);
+  await showAll();
+  await provinces.filter({ hasText: "Samut Prakan" }).click();
+  await stops.first().waitFor();
+  assert.equal(await stops.count(), 1);
+  assert.match(await stops.first().innerText(), /Suvarnabhumi Airport/);
+  assert.equal(await tourTitles.count(), 1);
+  assert.match(await tourTitles.first().innerText(), /Suvarnabhumi Airport/);
+  await showAll();
+  await destination.fill("Ayut");
   await page.getByRole("option", { name: "Ayutthaya" }).click();
   assert.equal(await page.locator(".tt-card").count(), 1);
   await page.locator(".tt-search .tt-date").click();
   await page.locator(".tt-calendar").waitFor();
   await snapshot("calendar");
   await page.locator(".tt-week button:not(:disabled)").first().click();
-  await page.getByRole("button", { name: "View map" }).click();
-  await page.locator(".tt-country").scrollIntoViewIfNeeded();
+  await country.scrollIntoViewIfNeeded();
+  await stops.first().waitFor();
+  assert.equal(await stops.count(), 3);
+  assert.match(await stops.first().innerText(), /Wat Mahathat/);
   await snapshot("country");
   await page.locator(".tt-card button").first().click();
   await page.locator(".tt-meet").waitFor();

@@ -276,12 +276,50 @@ try {
   assert.match(await cards.first().innerText(), /USD 100.00/);
   await currency.selectOption("THB");
   await page.getByRole("button", { name: "View map" }).click();
-  assert.match(
-    await page.locator(".tt-provinces button").first().innerText(),
-    /Bangkok/,
+  const country = page.locator(".tt-country");
+  const provinces = country.locator(".tt-provinces button");
+  await country.scrollIntoViewIfNeeded();
+  await provinces.first().waitFor();
+  // All four custom tours share the same coordinates. Grouping markers must
+  // still leave every published province available in master-list order.
+  assert.deepEqual(await provinces.allInnerTexts(), [
+    "Bangkok",
+    "Nakhon Pathom",
+    "Chon Buri",
+    "Ayutthaya",
+  ]);
+  const group = country.locator(".tt-map-marker.is-group");
+  await group.click();
+  const choices = country.locator(".tt-map-choices button");
+  await choices.first().waitFor();
+  assert.deepEqual(
+    await choices.allInnerTexts(),
+    await provinces.allInnerTexts(),
   );
-  await page.locator(".tt-provinces button").nth(1).click();
-  assert.equal(await cards.count(), 1);
+  await choices.nth(1).click();
+  const stops = country.locator(".tt-stops button");
+  await stops.first().waitFor();
+  assert.equal(await stops.count(), 2);
+  await stops.filter({ hasText: "Temple" }).click();
+  const focusedStop = '.tt-stops button[aria-pressed="true"]';
+  await country.locator(focusedStop).filter({ hasText: "Temple" }).waitFor();
+  const expand = country.getByRole("button", { name: "Expand map" });
+  const dialog = page.getByRole("dialog");
+  const closeMap = dialog.getByRole("button", { name: "Close map" });
+  for (const keyboard of [true, false]) {
+    await expand.click();
+    await closeMap.waitFor();
+    await dialog.locator(".tt-tour-map").waitFor();
+    if (keyboard) await closeMap.press("Escape");
+    else await closeMap.click();
+    await dialog.waitFor({ state: "hidden" });
+    await country.locator(focusedStop).filter({ hasText: "Temple" }).waitFor();
+    assert.equal(await cards.count(), 1);
+    assert.equal(
+      await cards.first().locator("h3").innerText(),
+      "Nakhon Pathom walk",
+    );
+  }
   await cards.first().getByRole("button").click();
   await page.getByText("A private day out.").waitFor();
   await page.getByRole("button", { name: "Next photo" }).click();

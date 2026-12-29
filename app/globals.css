@@ -622,75 +622,10 @@
 .tt-with-map .tt-off {
   display: none;
 }
-.tt-country {
-  display: grid;
-  place-items: center;
-  position: sticky;
-  top: 18px;
-  overflow: hidden;
+.tt-map-loading {
+  min-height: 360px;
   border-radius: 18px;
-  background: #e4f1f2;
-  min-width: 0;
-  padding: 20px 10px;
-}
-.tt-outline {
-  position: relative;
-  background: url(/thailand-map.svg) center/contain no-repeat;
-  width: min(100%, 425px);
-  aspect-ratio: 276/320;
-  isolation: isolate;
-}
-.tt-country small {
-  font-size: 12px;
-}
-.tt-country a {
-  text-decoration: underline;
-}
-.tt-dest {
-  position: absolute;
-  min-width: 23px;
-  height: 23px;
-  cursor: pointer;
-  font:
-    650 12px/1 "Segoe UI",
-    sans-serif;
-  padding: 0 3px;
-  border: 2px solid white;
-  color: white;
-  box-shadow: 0 1px 7px #224d4270;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  background: #015d50;
-}
-.tt-provinces {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 7px;
-  margin: 6px 0 15px;
-  max-height: 150px;
-  overflow: auto;
-  min-width: 0;
-  padding: 5px;
-}
-.tt-provinces button {
-  border: 0;
-  background: white;
-  padding: 8px 10px;
-  border-radius: 9px;
-  color: var(--ink);
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 650;
-  cursor: pointer;
-  box-shadow: 0 3px 13px #12353221;
-  overflow-wrap: anywhere;
-}
-.tt-dest[aria-pressed="true"],
-.tt-provinces [aria-pressed="true"] {
-  background: var(--rust);
-  color: white;
-  z-index: 1;
+  background: #eef4f1;
 }
 /* The fixed dialog shell keeps actions within reach and the keyboard out of the scroll region. */
 .tt.tt-dialog {
@@ -1271,13 +1206,6 @@
   }
   .tt-with-map {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .tt-country {
-    position: relative;
-    top: 0;
-  }
-  .tt-outline {
-    width: min(98%, 330px);
   }
   .tt .tt-map-switch {
     display: inline-flex;

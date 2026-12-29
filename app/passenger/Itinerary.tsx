@@ -13,6 +13,7 @@ import {
   type Tour,
 } from "./model";
 import "leaflet/dist/leaflet.css";
+import { streetTiles } from "./street-map";
 
 function RouteMap({
   stops,
@@ -57,11 +58,7 @@ function RouteMap({
             scrollWheelZoom: false,
             attributionControl: true,
           });
-          L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-            attribution:
-              '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-            maxZoom: 19,
-          })
+          streetTiles(L)
             .on("tileerror", () => {
               if (visible) setFailed(true);
             })

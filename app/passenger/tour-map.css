@@ -1,0 +1,221 @@
+.tt-country {
+  position: sticky;
+  top: 16px;
+  min-width: 0;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: white;
+  box-shadow: 0 5px 18px #143b3508;
+  overflow: hidden;
+}
+.tt-map-heading,
+.tt-map-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.tt-map-heading {
+  padding: 8px 12px;
+  min-height: 60px;
+}
+.tt-map-heading h3 {
+  margin: 0 auto 0 4px;
+  font-size: 18px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.tt .tt-map-heading .MuiButton-root {
+  padding-inline: 10px;
+  flex-shrink: 0;
+}
+.tt-map-heading .MuiIconButton-root {
+  color: var(--green);
+  background: #eff7f4;
+}
+.tt-map-frame {
+  position: relative;
+  isolation: isolate;
+  height: clamp(280px, 42dvh, 430px);
+}
+.tt-map-frame .tt-tour-map {
+  height: 100%;
+  background-color: #eaf3ef;
+  background-image:
+    linear-gradient(#d5e6df 1px, transparent 1px),
+    linear-gradient(90deg, #d5e6df 1px, transparent 1px);
+  background-size: 40px 40px;
+  font-family: inherit;
+}
+.tt-tour-map .leaflet-tile-pane {
+  filter: saturate(0.7);
+}
+.tt-tour-map .leaflet-control-zoom,
+.tt-map-reset {
+  border: 1px solid #c6d5d0;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px #133e3530;
+  color: var(--ink);
+  background: white;
+}
+.tt-tour-map .leaflet-control-zoom a {
+  color: var(--ink);
+  width: 38px;
+  height: 38px;
+  line-height: 38px;
+}
+.tt-map-reset {
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 500;
+  width: 40px;
+  height: 40px;
+}
+.tt-map-marker {
+  display: grid;
+  place-items: center;
+  color: var(--green);
+  font:
+    650 14px/1.4 "Segoe UI",
+    Tahoma,
+    Arial,
+    sans-serif;
+}
+.tt-map-marker::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 3px solid white;
+  background: var(--green);
+  box-shadow: 0 1px 5px #143b3590;
+}
+.tt-map-marker.is-group::before {
+  content: attr(data-count);
+  display: grid;
+  place-items: center;
+  color: white;
+  width: 34px;
+  height: 34px;
+  outline: 5px solid #00685b30;
+}
+.tt-map-label {
+  position: absolute;
+  width: max-content;
+  max-width: 168px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #fff;
+  box-shadow: 0 1px 6px #10393140;
+  padding: 5px 10px;
+  border: 1px solid #b7cdc6;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.tt-map-marker:is(:hover, :focus-visible, .is-selected)::before,
+.tt-map-marker:is(:hover, :focus-visible, .is-selected) .tt-map-label {
+  color: white;
+  background: var(--rust);
+}
+.tt-map-marker:focus-visible {
+  outline: 3px solid var(--rust);
+  border-radius: 50%;
+}
+.tt-map-details {
+  padding: 14px 16px;
+}
+.tt-map-caption {
+  font-size: 14px;
+  font-weight: 650;
+  margin-bottom: 9px;
+}
+.tt-map-caption .tt-link {
+  flex: none;
+}
+.tt-provinces,
+.tt-stops,
+.tt-map-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 4px;
+  margin: -4px;
+  max-height: 150px;
+  overflow: auto;
+}
+:is(.tt-provinces, .tt-stops, .tt-map-choices) button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 14px;
+  min-height: 38px;
+  padding: 6px 12px;
+  color: var(--ink);
+  background: #f6f9f7;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+:is(.tt-provinces, .tt-stops, .tt-map-choices) button:hover {
+  border-color: var(--green);
+}
+.tt-stops button[aria-pressed="true"] {
+  background: var(--green);
+  color: white;
+}
+.tt .tt-map-notice {
+  display: block;
+  padding: 8px 16px 0;
+  font-size: 13px;
+}
+.tt.tt-map-full {
+  padding-bottom: env(safe-area-inset-bottom);
+  height: 100dvh;
+}
+.tt-map-full .tt-map-frame {
+  flex: 1;
+  min-height: 180px;
+}
+.tt-map-full .tt-map-results {
+  margin: 0 16px 12px;
+  min-height: 44px;
+}
+@media (max-width: 760px) {
+  .tt-country {
+    position: relative;
+    top: auto;
+  }
+  .tt-map-heading {
+    padding: 6px 8px;
+    min-height: 54px;
+  }
+  .tt-map-heading h3 {
+    font-size: 16px;
+  }
+  .tt-country .tt-map-frame {
+    height: clamp(252px, 40dvh, 380px);
+  }
+  .tt-map-details {
+    padding: 12px;
+  }
+  .tt-provinces,
+  .tt-stops {
+    max-height: clamp(100px, 25dvh, 196px);
+  }
+  .tt-map-label {
+    font-size: 13px;
+    max-width: 145px;
+    padding: 4px 7px;
+  }
+  .tt-map-caption {
+    font-size: 13px;
+  }
+}

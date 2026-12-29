@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import { Alert, Autocomplete, Button, TextField } from "@mui/material";
 import {
@@ -40,6 +41,11 @@ import {
   type Slot,
 } from "./model";
 
+const TourMap = dynamic(() => import("./TourMap"), {
+  ssr: false,
+  loading: () => <div className="tt-map-loading" aria-busy="true" />,
+});
+
 type ExploreProps = {
   lang: number;
   config: Config;
@@ -65,7 +71,7 @@ export default function Explore({
   children,
 }: ExploreProps) {
   const t = tr(lang);
-  const [destination, setDest] = useState(-1);
+  const [destination, setDest] = useState("");
   const [map, setMap] = useState(false);
   const { date, count } = choice;
   const [available, setAvailable] = useState<{
@@ -105,14 +111,20 @@ export default function Explore({
       if (group) group.push(i);
       else byProvince.set(key, [i]);
     }
-    return new Map(
-      [...byProvince.values()]
-        .filter((group) => group.length)
-        .map((group) => [group[0], group]),
-    );
+    return new Map([...byProvince].filter(([, group]) => group.length));
   }, [active, tours, provinces]);
-  const places = [...groups.keys()];
-  const dest = groups.has(destination) ? destination : -1;
+  const places = useMemo(
+    () =>
+      [...groups].map(([id, indexes]) => ({
+        id,
+        name:
+          provinces.find((p) => p.id === id)?.name[lang] ??
+          tours[indexes[0]].place[lang],
+        tours: indexes.map((i) => tours[i]),
+      })),
+    [groups, lang, provinces, tours],
+  );
+  const dest = groups.has(destination) ? destination : "";
   const departures = useMemo(
     () =>
       (groups.get(dest) ?? active).map((i) => {
@@ -223,12 +235,9 @@ export default function Explore({
   }, [key, count, config.offline]);
   const exceeds = count > 4;
   const currency = (value: number) => quotedMoney(value, lang, usdRate);
-  const place = (i: number) =>
-    i < 0
-      ? t("Anywhere", "ทุกจังหวัด")
-      : (provinces.find((p) => p.id === tours[i].provinceId)?.name[lang] ??
-        tours[i].place[lang]);
-  const options = [-1, ...places];
+  const place = (id: string) =>
+    places.find((area) => area.id === id)?.name ?? t("Anywhere", "ทุกจังหวัด");
+  const options = ["", ...groups.keys()];
   const label = t("Destination", "ปลายทาง");
   return (
     <>
@@ -287,8 +296,10 @@ export default function Explore({
                 items.filter((i) =>
                   [
                     place(i),
-                    ...(config.tours[i]?.place || []),
-                    ...(groups.get(i) ?? []).flatMap((j) => tours[j].name),
+                    ...(groups.get(i) ?? []).flatMap((j) => [
+                      ...tours[j].place,
+                      ...tours[j].name,
+                    ]),
                   ]
                     .join(" ")
                     .toLocaleLowerCase()
@@ -340,9 +351,7 @@ export default function Explore({
           <div className="tt-row tt-result-title">
             <div>
               <h2>
-                {dest === -1
-                  ? t("Explore day trips", "ทริปยอดนิยม")
-                  : place(dest)}
+                {!dest ? t("Explore day trips", "ทริปยอดนิยม") : place(dest)}
               </h2>
               <p>
                 {departures.length}{" "}
@@ -352,8 +361,8 @@ export default function Explore({
               </p>
             </div>
             <div className="tt-actions">
-              {dest !== -1 && (
-                <Button onClick={() => setDest(-1)}>
+              {dest && (
+                <Button onClick={() => setDest("")}>
                   {t("Show all", "ดูทั้งหมด")}
                 </Button>
               )}
@@ -399,59 +408,18 @@ export default function Explore({
               )}
             </Alert>
           )}
-          <div className={map ? "tt-browse tt-with-map" : "tt-browse"}>
-            {map && (
-              <div className="tt-country">
-                <h3>{t("Thailand tour map", "แผนที่ทัวร์ประเทศไทย")}</h3>
-                <div className="tt-outline">
-                  {places.map((i, n) => {
-                    const [lat, lng] = tours[i].points[0];
-                    if (lat < 5 || lat > 21 || lng < 95 || lng > 108.8)
-                      return null;
-                    return (
-                      <button
-                        key={i}
-                        aria-pressed={dest === i}
-                        aria-label={place(i)}
-                        title={place(i)}
-                        onClick={() => setDest(i === dest ? -1 : i)}
-                        className="tt-dest"
-                        style={{
-                          left: (((lng - 95) * 20) / 276) * 100 + "%",
-                          top: (((21 - lat) * 20) / 320) * 100 + "%",
-                        }}
-                      >
-                        {n + 1}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="tt-provinces">
-                  {places.map((i, n) => (
-                    <button
-                      key={i}
-                      aria-pressed={dest === i}
-                      onClick={() => setDest(i === dest ? -1 : i)}
-                    >
-                      {n + 1}. {place(i)}
-                    </button>
-                  ))}
-                </div>
-                <small>
-                  {t(
-                    "Tap a province to filter tours.",
-                    "แตะจังหวัดเพื่อเลือกเส้นทาง",
-                  )}{" "}
-                  ·{" "}
-                  <a
-                    href="https://www.naturalearthdata.com/"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Natural Earth
-                  </a>
-                </small>
-              </div>
+          <div
+            className={
+              map && places.length ? "tt-browse tt-with-map" : "tt-browse"
+            }
+          >
+            {map && places.length > 0 && (
+              <TourMap
+                lang={lang}
+                places={places}
+                destination={dest}
+                onChange={setDest}
+              />
             )}
             <div className="tt-cards">
               {departures.map(({ i, slot, minDate }) => {
@@ -507,7 +475,8 @@ export default function Explore({
                       <div className="tt-card-body">
                         <div className="tt-place">
                           <MapPin size={15} />
-                          {place(i)}
+                          {provinces.find((p) => p.id === tour.provinceId)
+                            ?.name[lang] ?? tour.place[lang]}
                         </div>
                         <h3>{tour.name[lang]}</h3>
                         <div className="tt-depart">
