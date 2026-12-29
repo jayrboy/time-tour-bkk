@@ -5,26 +5,29 @@ import {
   Checkbox,
   FormControlLabel,
   TextField,
-  ToggleButtonGroup,
-  ToggleButton,
   Alert,
 } from "@mui/material";
 import {
   Clock3,
+  ChevronLeft,
+  ChevronRight,
   CircleCheck,
   MapPin,
   ExternalLink,
-  BusFront,
-  CarFront,
   TicketCheck,
   Printer,
   MessagesSquare,
 } from "lucide-react";
-import { People, TravelDate } from "./Fields";
+import { ContactPhones, People, TravelDate } from "./Fields";
+import { tourSlots } from "../tour-catalog";
+import type { Notice } from "../server/notifications";
+import { defaultPickups, type Pickup } from "../master-data";
 import Itinerary from "./Itinerary";
 import {
   bangkokTime,
-  calendarDate,
+  travelDates,
+  quotedMoney,
+  duration,
   money,
   mapURL,
   photo,
@@ -43,13 +46,26 @@ import {
   type Tour,
 } from "./model";
 
-export function Breakdown({ fare, lang }: { fare: Fare; lang: number }) {
+export function Breakdown({
+  fare,
+  lang,
+  days = 1,
+  usdRate,
+}: {
+  fare: Fare;
+  lang: number;
+  days?: number;
+  usdRate?: number;
+}) {
   const t = tr(lang);
   const currency = (n: number) => money(n, lang);
   return (
     <div className="tt-breakdown">
       <div>
-        <span>{t("1 × 4-seat private car", "รถ 4 ที่นั่ง 1 คัน")}</span>
+        <span>
+          {t("1 × private car", "รถเหมาส่วนตัว 1 คัน")}
+          {days > 1 && t(" · " + days + " days", " · " + days + " วัน")}
+        </span>
         <span>{currency(fare.baseFare)}</span>
       </div>
       <div>
@@ -77,69 +93,107 @@ export function Breakdown({ fare, lang }: { fare: Fare; lang: number }) {
         </span>
         <strong>{currency(fare.total)}</strong>
       </div>
+      {usdRate && (
+        <div>
+          <span>{t("USD estimate", "ประมาณเป็นดอลลาร์สหรัฐ")}</span>
+          <strong>{quotedMoney(fare.total, lang, usdRate)}</strong>
+        </div>
+      )}
     </div>
   );
 }
 
 function Meeting({
   lang,
-  extra,
+  stop,
   times,
+  hotelAddress,
+  airport,
 }: {
+  hotelAddress?: string;
+  airport?: boolean;
   lang: number;
-  extra: boolean;
+  stop: ReturnType<typeof pickup>;
   times: ReturnType<typeof rowTimes>;
 }) {
   const t = tr(lang);
-  const stop = pickup(extra, lang);
   return (
     <div className="tt-meet">
-      <a
-        href={mapURL(stop.point)}
-        target="_blank"
-        rel="noreferrer"
-        className="tt-link"
-      >
-        <MapPin size={17} />
-        {stop.name}
-        <ExternalLink size={14} />
-      </a>
+      {hotelAddress !== undefined ? (
+        <strong className="tt-address">
+          <MapPin size={17} />{" "}
+          {hotelAddress.trim() ||
+            t("Your Bangkok hotel", "โรงแรมของคุณในกรุงเทพฯ")}
+        </strong>
+      ) : (
+        <a
+          href={mapURL(stop.point)}
+          target="_blank"
+          rel="noreferrer"
+          className="tt-link"
+        >
+          <MapPin size={17} />
+          {stop.name}
+          <ExternalLink size={14} />
+        </a>
+      )}
       <div className="tt-hours">
         <span>
-          {t("Meet", "นัดพบ")}
+          {t("Pickup", "นัดรับ")}
           <b>{times.meetTime}</b>
         </span>
-        <span>
-          {t("Depart", "รถออก")}
-          <b>{times.departureTime}</b>
-        </span>
-        <span>
-          {t("Return approx.", "กลับประมาณ")}
-          <b>{times.returnTime}</b>
-        </span>
+        {times.departureTime !== times.meetTime && (
+          <span>
+            {t("Depart", "รถออก")}
+            <b>{times.departureTime}</b>
+          </span>
+        )}
+        {!airport && (
+          <span>
+            {t("Return approx.", "กลับประมาณ")}
+            <b>{times.returnTime}</b>
+          </span>
+        )}
       </div>
       <small>
-        {t(
-          "Bangkok time (UTC+7) · Return to this pickup point",
-          "เวลาไทย (UTC+7) · กลับมาส่งยังจุดรับเดิม",
-        )}
+        {airport
+          ? t(
+              "Bangkok time (UTC+7) · One way to Suvarnabhumi Airport",
+              "เวลาไทย (UTC+7) · เที่ยวเดียวไปสนามบินสุวรรณภูมิ",
+            )
+          : t(
+              "Bangkok time (UTC+7) · Return to this pickup point",
+              "เวลาไทย (UTC+7) · กลับมาส่งยังจุดรับเดิม",
+            )}
       </small>
     </div>
   );
 }
 
-function Included({ lang }: { lang: number }) {
+function Exclusions({ lang, airport }: { lang: number; airport: boolean }) {
+  const t = tr(lang);
+  return (
+    <p>
+      <b>{t("Not included", "ไม่รวม")}</b> ·{" "}
+      {t(
+        "Expressway tolls, tollway fees and parking",
+        "ค่าทางด่วน ค่าโทลล์เวย์ และค่าที่จอดรถ",
+      )}
+      {!airport && t(", meals and admission fees", " รวมถึงค่าอาหารและค่าเข้าชม")}
+    </p>
+  );
+}
+function Included({ lang, airport }: { lang: number; airport: boolean }) {
   const t = tr(lang);
   return (
     <div className="tt-policy">
       <p>
         <b>{t("Included", "รวมแล้ว")}</b> ·{" "}
-        {t("Round trip, driver and fuel", "รถไปกลับ คนขับและน้ำมัน")}
+        {airport
+          ? t("One-way transfer, driver and fuel", "รถเที่ยวเดียว คนขับและน้ำมัน")
+          : t("Round trip, driver and fuel", "รถไปกลับ คนขับและน้ำมัน")}
       </p>
-      <p>
-        <b>{t("Pay separately", "ชำระเอง")}</b> ·{" "}
-        {t("Meals and admission fees", "ค่าอาหารและค่าเข้าชม")}
-      </p>
+      <Exclusions lang={lang} airport={airport} />
       <p>
         {t(
           "Confirmation is instant if a car is still available. No online payment is collected. Request changes or cancellation in My trips. Your original trip stays booked until staff confirm the change.",
@@ -173,124 +227,284 @@ export function QuoteInfo({ lang, quote }: { lang: number; quote: Quote }) {
   );
 }
 
+function TourGallery({ tour, lang }: { tour: Tour; lang: number }) {
+  const t = tr(lang);
+  const photos = [tour.image, ...tour.gallery];
+  const [selected, setSelected] = useState(0);
+  const current = selected % photos.length;
+  const src = photo({ image: photos[current] });
+  return (
+    <div
+      className="tt-gallery"
+      role="group"
+      aria-label={t("Tour photos", "ภาพทัวร์")}
+    >
+      <Image
+        src={src}
+        alt={tour.name[lang]}
+        unoptimized={src.startsWith("/api/")}
+        fill
+        sizes="(max-width: 880px) 92vw, 790px"
+      />
+      <button
+        className="tt-plain"
+        type="button"
+        aria-label={t("Previous photo", "ภาพก่อนหน้า")}
+        onClick={() =>
+          setSelected((current + photos.length - 1) % photos.length)
+        }
+      >
+        <ChevronLeft />
+      </button>
+      <span aria-live="polite">
+        {current + 1} / {photos.length}
+      </span>
+      <button
+        className="tt-plain"
+        type="button"
+        aria-label={t("Next photo", "ภาพถัดไป")}
+        onClick={() => setSelected((current + 1) % photos.length)}
+      >
+        <ChevronRight />
+      </button>
+    </div>
+  );
+}
+
 export function Detail({
   lang,
   choice,
   config,
   minDate,
+  firstSlot,
   update,
   quote,
+  hotelAddress,
+  onAddress,
+  usdRate,
   onChat,
 }: {
   lang: number;
   choice: Choice;
   config: Config;
   minDate: string;
+  firstSlot: Slot;
   update: (change: Partial<Choice>) => void;
   quote: Quote | null;
+  hotelAddress: string;
+  onAddress: (v: string) => void;
+  usdRate?: number;
   onChat: () => void;
 }) {
   const t = tr(lang);
   const tour = config.tours[choice.trip];
-  const fare = quote ?? preview(config, choice.extra);
-  const shift = rowTimes(choice.slot);
-  const sharedPhrase = t(
-    "Daily charter based on distance",
-    "เหมารายวันเป็นระยะทาง",
+  const pickups = (config.pickups ?? defaultPickups).filter(
+    (item) => item.active && (tour.kind !== "airport" || item.id === "hotel"),
   );
+  const pickupItem = pickups.find((item) => item.id === choice.pickupId);
+  const isHotel = pickupItem?.id === "hotel";
+  const airport = tour.kind === "airport";
+  const slots = tourSlots(tour);
+  const minDays = tour.minDays ?? 1;
+  const days = choice.days ?? minDays;
+  const fare = quote ?? preview(config, choice.extra, tour, days);
+  const shift = quote ?? rowTimes(choice.slot, tour);
+  const capacity = tour.maxPassengers ?? 4;
+  const description = tour.description?.[lang] || tour.description?.[1 - lang];
+
   return (
     <>
       <div className="tt-detail-heading">
         <div>
           <p>
             {t("Bangkok", "กรุงเทพฯ")} → {tour.place[lang]} ·{" "}
-            <Clock3 size={15} /> 11 {t("hours", "ชม.")}
+            <Clock3 size={15} /> {duration(tour, lang)}
           </p>
           <h2>{tour.name[lang]}</h2>
           <p>
-            {t("Private car", "รถเหมาส่วนตัว")} · {money(fare.total, lang)} /{" "}
-            {t("car", "คัน")}
-          </p>
-          <p>
-            {t("Shared tour", "ทัวร์ร่วม")} · {sharedPhrase}
+            {t("Private car", "รถเหมาส่วนตัว")} ·{" "}
+            {quotedMoney(fare.total, lang, usdRate)} / {t("car", "คัน")}
           </p>
         </div>
-        <div className="tt-thumbnail">
-          <Image src={photo(tour)} alt="" fill sizes="150px" />
-        </div>
-      </div>
-      <h3>{t("Where to meet", "ขึ้นรถที่ไหน")}</h3>
-      <Meeting lang={lang} extra={choice.extra} times={shift} />
-      <p className="tt-note">
-        {t(
-          "Meet your driver at street level by the exit sign.",
-          "พบคนขับที่ป้ายทางออกระดับถนน",
+        {!tour.gallery?.length && (
+          <div className="tt-thumbnail">
+            <Image
+              src={photo(tour)}
+              alt=""
+              unoptimized={tour.image.startsWith("/api/")}
+              fill
+              sizes="150px"
+            />
+          </div>
         )}
-      </p>
-      <Itinerary lang={lang} choice={choice} tour={tour} />
+      </div>
+      {description && <p className="tt-description">{description}</p>}
+      {!!tour.gallery?.length && (
+        <TourGallery key={tour.id} tour={tour} lang={lang} />
+      )}
+      <h3>{t("Where to meet", "ขึ้นรถที่ไหน")}</h3>
+      {pickupItem ? (
+        <>
+          <Meeting
+            lang={lang}
+            stop={pickup(choice.extra, lang, pickupItem, quote ?? undefined)}
+            times={shift}
+            hotelAddress={isHotel ? hotelAddress : undefined}
+            airport={airport}
+          />
+          {!!tour.plans?.length && (
+            <label className="tt-box">
+              {t("Itinerary plan", "แผนการเดินทาง")}
+              <select
+                value={choice.planId ?? ""}
+                onChange={(e) =>
+                  update({ planId: e.target.value || undefined })
+                }
+              >
+                <option value="">{t("Main itinerary", "แผนหลัก")}</option>
+                {tour.plans.map((plan) => (
+                  <option key={plan.id} value={plan.id}>
+                    {plan.name[lang]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <Itinerary
+            key={choice.planId ?? "main"}
+            lang={lang}
+            choice={choice}
+            tour={tour}
+            pickupItem={pickupItem}
+            quote={quote}
+          />
+        </>
+      ) : (
+        <Alert severity="warning">
+          {t(
+            "This pickup point is no longer available. Select another one below.",
+            "จุดรับนี้ปิดให้บริการแล้ว กรุณาเลือกจุดรับใหม่ด้านล่าง",
+          )}
+        </Alert>
+      )}
       <div id="tt-options" className="tt-options">
         <h3>{t("Plan your ride", "เลือกการเดินทาง")}</h3>
-        <ToggleButtonGroup
-          fullWidth
-          exclusive
-          color="primary"
-          value={choice.shared ? "shared" : "private"}
-          onChange={(_, value) => {
-            if (value) update({ shared: value === "shared" });
-          }}
-        >
-          <ToggleButton value="private">
-            <CarFront size={19} />
-            {t("Private car", "รถเหมาส่วนตัว")}
-          </ToggleButton>
-          <ToggleButton value="shared">
-            <BusFront size={19} />
-            {t("Shared tour", "ทัวร์ร่วม")}
-          </ToggleButton>
-        </ToggleButtonGroup>
+        {!airport && (
+          <>
+            <label className="tt-box">
+              {t("Number of days", "จำนวนวันเดินทาง")}
+              <select
+                value={days}
+                onChange={(e) => update({ days: Number(e.target.value) })}
+              >
+                {Array.from({ length: 8 - minDays }, (_, i) => i + minDays).map(
+                  (n) => (
+                    <option key={n} value={n}>
+                      {n} {t(n === 1 ? "day" : "days", "วัน")}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <small>
+              {minDays > 1 &&
+                t(`Minimum ${minDays} days · `, `ขั้นต่ำ ${minDays} วัน · `)}
+              {choice.date && travelDates(choice.date, days, lang)}
+            </small>
+          </>
+        )}
         <div className="tt-grid-two">
-          <TravelDate {...{ choice, lang, minDate, update }} compact />
+          <TravelDate
+            {...{ choice, lang, minDate }}
+            update={(next) =>
+              update(
+                next.date === minDate &&
+                  slots.indexOf(choice.slot) < slots.indexOf(firstSlot)
+                  ? { ...next, slot: firstSlot }
+                  : next,
+              )
+            }
+            compact
+          />
           <label className="tt-box">
             {t("Departure", "รอบรถออก")}
             <select
               value={choice.slot}
               onChange={(e) => update({ slot: e.target.value as Slot })}
             >
-              <option value="morning">07:30 – 18:00</option>
-              <option value="late">08:30 – 19:00</option>
+              {slots.map((slot) => {
+                const times = rowTimes(slot, tour);
+                const closed =
+                  choice.date === minDate &&
+                  slots.indexOf(slot) < slots.indexOf(firstSlot);
+                return (
+                  <option key={slot} value={slot} disabled={closed}>
+                    {times.departureTime}
+                    {!airport && " – " + times.returnTime}
+                    {closed ? t(" (closed)", " (ปิดรับ)") : ""}
+                  </option>
+                );
+              })}
             </select>
           </label>
         </div>
         <label className="tt-box">
           {t("Pickup point", "จุดรับ")}
           <select
-            value={+choice.extra}
-            onChange={(e) => update({ extra: e.target.value === "1" })}
+            disabled={airport}
+            value={pickupItem?.id ?? ""}
+            onChange={(e) => {
+              const item = pickups.find((p) => p.id === e.target.value);
+              if (item) update({ pickupId: item.id, extra: item.extra });
+            }}
           >
-            <option value={0}>{pickup(false, lang).name}</option>
-            <option value={1}>
-              {pickup(true, lang).name}
-              {!choice.shared ? " + " + money(config.extraFare, lang) : ""}
-            </option>
+            {!pickupItem && (
+              <option value="" disabled>
+                {t("Choose a pickup point", "เลือกจุดรับ")}
+              </option>
+            )}
+            {pickups.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name[lang]}
+                {item.extra && config.extraFare > 0
+                  ? " + " + money(config.extraFare, lang)
+                  : ""}
+              </option>
+            ))}
           </select>
         </label>
+        {isHotel && (
+          <TextField
+            id="tt-hotel-address"
+            required
+            fullWidth
+            value={hotelAddress}
+            label={
+              airport
+                ? t("Bangkok hotel name and address", "ชื่อและที่อยู่โรงแรมในกรุงเทพฯ")
+                : t(
+                    "Bangkok hotel or pickup address",
+                    "โรงแรมหรือที่อยู่จุดรับในกรุงเทพฯ",
+                  )
+            }
+            onChange={(e) => onAddress(e.target.value)}
+            slotProps={{ htmlInput: { minLength: 3, maxLength: 200 } }}
+            helperText={t(
+              "Pickup anywhere in Bangkok is free.",
+              "รับทุกจุดในกรุงเทพฯ โดยไม่มีค่ารับเพิ่ม",
+            )}
+          />
+        )}
         <People {...{ lang, choice, update }} compact />
         <small>
           {t("Each adult and child uses one seat.", "ผู้ใหญ่และเด็กนับคนละหนึ่งที่นั่ง")}
+          {t(` Up to ${capacity} per car.`, ` สูงสุด ${capacity} คนต่อคัน`)}
         </small>
-        {choice.shared ? (
-          <Alert severity="info">
-            {sharedPhrase}.{" "}
-            {t(
-              "Ask our team for a quote before booking.",
-              "กรุณาสอบถามราคากับเจ้าหน้าที่ก่อนจอง",
-            )}
-          </Alert>
-        ) : choice.count > 4 ? (
+        {choice.count > capacity ? (
           <Alert severity="warning">
             {t(
-              "A private car seats up to four. Select a shared tour or speak to our team for a larger group.",
-              "รถเหมาหนึ่งคันรองรับได้ไม่เกิน 4 คน สำหรับกลุ่มใหญ่ให้เลือกทัวร์ร่วมหรือติดต่อเจ้าหน้าที่",
+              `This tour allows up to ${capacity} per car. For a larger group, contact our team.`,
+              `ทัวร์นี้รองรับได้ไม่เกิน ${capacity} คนต่อคัน สำหรับกลุ่มใหญ่ให้ติดต่อเจ้าหน้าที่`,
             )}
           </Alert>
         ) : (
@@ -300,16 +514,16 @@ export function Detail({
                 ? t("Your quote", "ราคาที่ตรวจแล้ว")
                 : t("Estimated fare", "ราคาโดยประมาณ")}
             </h3>
-            <Breakdown fare={fare} lang={lang} />
+            <Breakdown fare={fare} lang={lang} days={days} usdRate={usdRate} />
             {quote && <QuoteInfo quote={quote} lang={lang} />}
           </>
         )}
       </div>
-      <Included lang={lang} />
+      <Included lang={lang} airport={tour.kind === "airport"} />
       <p className="tt-note">
         {t(
-          "Check Notifications on your travel day for a reminder. Email delivery is simulated.",
-          "ดูการเตือนวันเดินทางได้ในกล่องแจ้งเตือน ระบบจำลองการส่งอีเมล",
+          "Check Notifications on your travel day for a reminder.",
+          "ดูการเตือนวันเดินทางได้ในกล่องแจ้งเตือน",
         )}
       </p>
       {config.chat && (
@@ -326,35 +540,69 @@ function Summary({
   tour,
   lang,
   price,
+  pickups,
+  usdRate,
 }: {
+  usdRate?: number;
   choice: Choice | Booking;
   tour: Tour;
   lang: number;
-  price: Fare;
+  price: Booking | Quote;
+  pickups?: Pickup[];
 }) {
   const t = tr(lang);
+  const planName =
+    price.planName?.[lang] ??
+    tour?.plans?.find((p) => p.id === choice.planId)?.name[lang];
+  const hotel = (price.pickupId ?? choice.pickupId) === "hotel";
   return (
     <>
       <h3>
-        {("tourName" in choice && choice.tourName?.[lang]) || tour.name[lang]}
+        {("tourName" in choice && choice.tourName?.[lang]) ||
+          tour?.name[lang] ||
+          t("Your trip", "ทริปของคุณ")}
       </h3>
       <p className="tt-summary">
-        {calendarDate(choice.date, lang)} · {choice.count}{" "}
+        {travelDates(choice.date, choice.days ?? 1, lang)} · {choice.count}{" "}
         {t(choice.count === 1 ? "traveller" : "travellers", "คน")} (
         {t("children", "เด็ก")} {choice.children})
       </p>
+      {planName && (
+        <p>
+          {t("Itinerary", "กำหนดการ")} · {planName}
+        </p>
+      )}
       <Meeting
+        airport={tour?.kind === "airport"}
+        hotelAddress={
+          hotel
+            ? (price.pickupAddress ?? price.pickup?.[lang] ?? "")
+            : undefined
+        }
         lang={lang}
-        extra={choice.extra}
-        times={"meetTime" in choice ? choice : rowTimes(choice.slot)}
+        stop={pickup(
+          choice.extra,
+          lang,
+          pickups?.find((p) => p.id === (price.pickupId ?? choice.pickupId)),
+          price,
+        )}
+        times={price}
       />
-      <Breakdown lang={lang} fare={price} />
+      <Breakdown
+        lang={lang}
+        fare={price}
+        days={choice.days}
+        usdRate={usdRate}
+      />
     </>
   );
 }
 export function Checkout({
   lang,
   tour,
+  emailLive,
+  usdRate,
+  pickups,
   choice,
   quote,
   contact,
@@ -364,6 +612,9 @@ export function Checkout({
 }: {
   lang: number;
   tour: Tour;
+  emailLive?: boolean;
+  usdRate?: number;
+  pickups?: Pickup[];
   choice: Choice;
   quote: Quote;
   contact: Contact;
@@ -403,9 +654,16 @@ export function Checkout({
       }}
     >
       <h2>{t("Review your booking", "ตรวจสอบการจอง")}</h2>
-      <Summary choice={choice} tour={tour} lang={lang} price={quote} />
+      <Summary
+        choice={choice}
+        tour={tour}
+        lang={lang}
+        price={quote}
+        pickups={pickups}
+        usdRate={usdRate}
+      />
       <QuoteInfo lang={lang} quote={quote} />
-      <Included lang={lang} />
+      <Included lang={lang} airport={tour.kind === "airport"} />
       <h3>{t("Contact details", "ข้อมูลติดต่อ")}</h3>
       <fieldset className="tt-contact" disabled={busy}>
         <TextField
@@ -438,10 +696,15 @@ export function Checkout({
           helperText={
             tried && invalid.email
               ? t("Enter a valid email address.", "กรุณากรอกอีเมลให้ถูกต้อง")
-              : t(
-                  "Use this email to identify your booking. Delivery is simulated, so check Notifications for trip details.",
-                  "ใช้อีเมลนี้เพื่อยืนยันการจอง ระบบจำลองการส่งอีเมล โปรดดูรายละเอียดทริปในกล่องแจ้งเตือน",
-                )
+              : emailLive
+                ? t(
+                    "We’ll use this address for your booking and trip updates.",
+                    "ใช้อีเมลนี้เพื่อยืนยันการจองและรับข่าวสารเกี่ยวกับทริปของคุณ",
+                  )
+                : t(
+                    "Use this email to identify your booking. Check Notifications for trip details. No email will be sent.",
+                    "ใช้อีเมลนี้เพื่อระบุการจอง โปรดดูรายละเอียดทริปในกล่องแจ้งเตือน ระบบจะไม่ส่งอีเมล",
+                  )
           }
         />
         <TextField
@@ -482,8 +745,8 @@ export function Checkout({
             />
           }
           label={t(
-            "I agree to the trip terms and understand that itineraries are examples and email delivery is simulated.",
-            "ฉันยอมรับเงื่อนไขทริปและเข้าใจว่าโปรแกรมเป็นตัวอย่างและระบบจำลองการส่งอีเมล",
+            "I agree to the trip terms and understand that itineraries are approximate.",
+            "ฉันยอมรับเงื่อนไขทริปและเข้าใจว่ากำหนดการเดินทางเป็นเวลาโดยประมาณ",
           )}
         />
         {tried && invalid.accepted && (
@@ -501,14 +764,22 @@ export function Checkout({
 
 export function Receipt({
   row,
+  latest,
+  config,
+  usdRate,
   tour,
   lang,
+  pickups,
   onChat,
   onUpdate,
 }: {
   row: Booking;
+  latest?: Notice;
+  config: Config;
+  usdRate?: number;
   tour: Tour;
   lang: number;
+  pickups?: Pickup[];
   onChat?: () => void;
   onUpdate: (row: Booking) => void;
 }) {
@@ -567,7 +838,21 @@ export function Receipt({
           <strong>{row.ref}</strong>
         </div>
       </div>
-      <Summary choice={row} tour={tour} lang={lang} price={row} />
+      {latest && (
+        <Alert role="status" severity="info" className="tt-noprint">
+          <strong>{latest.heading}</strong>
+          <br />
+          {latest.body}
+        </Alert>
+      )}
+      <Summary
+        choice={row}
+        tour={tour}
+        lang={lang}
+        price={row}
+        pickups={pickups}
+        usdRate={usdRate}
+      />
       {confirmed && (
         <>
           <p>
@@ -577,12 +862,7 @@ export function Receipt({
               "ระบบไม่ได้เรียกเก็บเงินออนไลน์ โปรดสอบถามวิธีชำระเงินกับเจ้าหน้าที่",
             )}
           </p>
-          <p>
-            {t(
-              "Meals and admission are separate. Check Notifications for the trip reminder. Email delivery is simulated.",
-              "ค่าอาหารและค่าเข้าชมจ่ายเอง ดูการเตือนวันเดินทางในกล่องแจ้งเตือน ระบบจำลองการส่งอีเมล",
-            )}
-          </p>
+          <Exclusions lang={lang} airport={tour?.kind === "airport"} />
           <label className="tt-box tt-noprint">
             {t(
               "Language for future notifications",
@@ -612,6 +892,7 @@ export function Receipt({
           )}
         </>
       )}
+      <ContactPhones config={config} lang={lang} />
       <div className="tt-noprint">
         <div className="tt-actions">
           <Button

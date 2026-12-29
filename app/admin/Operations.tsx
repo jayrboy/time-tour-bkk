@@ -17,14 +17,19 @@ import { CalendarDays, CarFront, Plus, RefreshCw } from "lucide-react";
 import { api, useAdmin, useResource, useSave } from "./client";
 import { today } from "../trips";
 import {
+  tourTimes,
+  tourSlots,
+  type CatalogTour,
+  type TourSlot,
+} from "../tour-catalog";
+import { pickupIdFor, type Pickup } from "../master-data";
+import {
   bangkokTime,
   calendarDate,
   dayAfter,
   money,
-  pickup,
   type Booking,
   type Quote,
-  type Slot,
 } from "../passenger/model";
 
 type Row = Booking & {
@@ -37,8 +42,18 @@ type Row = Booking & {
   channel: "WEB" | "ADMIN";
   pickup: string[];
 };
-type Tour = { name: string[]; active: boolean };
-type Round = { date: string; trip: number; slot: Slot };
+type Tour = Pick<
+  CatalogTour,
+  | "name"
+  | "active"
+  | "maxPassengers"
+  | "departures"
+  | "durationMinutes"
+  | "minDays"
+  | "plans"
+  | "kind"
+>;
+type Round = { date: string; trip: number; slot: TourSlot };
 type Block = {
   id: string;
   date: string;
@@ -50,6 +65,7 @@ type Block = {
 type Resources = {
   rows: Row[];
   tours: Tour[];
+  pickups: Pickup[];
   blocks: Block[];
   closures: (Round & { id: string })[];
 };
@@ -75,7 +91,13 @@ function Day({ date = dayAfter(today()) }: { date?: string }) {
     />
   );
 }
-function TourSelect({ tours }: { tours: Tour[] }) {
+function TourSelect({
+  tours,
+  onSelect,
+}: {
+  tours: Tour[];
+  onSelect: (i: number) => void;
+}) {
   const { t, lang } = useAdmin();
   const first = tours.findIndex((item) => item.active);
   return (
@@ -85,6 +107,7 @@ function TourSelect({ tours }: { tours: Tour[] }) {
       select
       label={t("Tour", "ทัวร์")}
       defaultValue={first < 0 ? "" : first}
+      onChange={(e) => onSelect(Number(e.target.value))}
     >
       {tours.map((tour, i) => (
         <MenuItem key={i} value={i} disabled={!tour.active}>
@@ -94,45 +117,121 @@ function TourSelect({ tours }: { tours: Tour[] }) {
     </TextField>
   );
 }
-function TimeSelect({ slot = "morning" }: { slot?: Slot }) {
+function TimeSelect({ slot, tour }: { slot?: TourSlot; tour?: Tour }) {
   const { t } = useAdmin();
+  const slots = tourSlots(tour);
   return (
     <TextField
       name="slot"
       select
+      slotProps={{ select: { native: true } }}
       label={t("Departure", "รอบรถออก")}
-      defaultValue={slot}
+      defaultValue={slot && slots.includes(slot) ? slot : slots[0]}
     >
-      <MenuItem value="morning">07:30 – 18:00</MenuItem>
-      <MenuItem value="late">08:30 – 19:00</MenuItem>
+      {slots.map((key) => {
+        const { departureTime, returnTime } = tourTimes(key, tour);
+        return (
+          <option key={key} value={key}>
+            {departureTime}
+            {tour?.kind !== "airport" && " – " + returnTime}
+          </option>
+        );
+      })}
     </TextField>
   );
 }
-function PickupSelect({ extra = false }: { extra?: boolean }) {
+function pickupFields(
+  pickups: Pickup[],
+  tour: Tour | undefined,
+  data: ReturnType<typeof fields>,
+) {
+  const point = pickups.find((item) => item.id === data.pickupId);
+  if (!point || (tour?.kind === "airport" && point.id !== "hotel"))
+    throw Error("INVALID");
+  if (point.id !== "hotel")
+    return { pickupId: point.id, extra: !point.bangkok && point.extra };
+  const pickupAddress = String(data.pickupAddress ?? "").trim();
+  if (pickupAddress.length < 3 || pickupAddress.length > 200)
+    throw Error("INVALID");
+  return { pickupId: point.id, pickupAddress, extra: false };
+}
+function PickupSelect({
+  pickups,
+  tour,
+  row,
+}: {
+  pickups: Pickup[];
+  tour?: Tour;
+  row?: Row;
+}) {
   const { t, lang } = useAdmin();
+  const choices =
+    tour?.kind === "airport"
+      ? pickups.filter((item) => item.id === "hotel")
+      : pickups;
+  const previousId = row ? pickupIdFor(row) : undefined;
+  const [selected, setSelected] = useState(previousId ?? choices[0]?.id ?? "");
+  const current = choices.find((option) => option.id === selected);
   return (
-    <TextField
-      name="extra"
-      select
-      label={t("Pickup point", "จุดรับ")}
-      defaultValue={+extra}
-    >
-      {[false, true].map((special) => (
-        <MenuItem key={+special} value={+special}>
-          {pickup(special, lang).name}
-        </MenuItem>
-      ))}
-    </TextField>
+    <>
+      <TextField
+        name="pickupId"
+        select
+        required
+        slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
+        label={t("Pickup point", "จุดรับ")}
+        value={current?.id ?? ""}
+        onChange={(event) => setSelected(event.target.value)}
+        helperText={
+          !choices.length
+            ? t(
+                "Enable a suitable pickup in Master data.",
+                "เปิดใช้จุดรับสำหรับบริการนี้ที่เมนูข้อมูลหลัก",
+              )
+            : !current
+              ? t(
+                  "This pickup is no longer available. Select another point.",
+                  "จุดรับเดิมปิดใช้งานแล้ว โปรดเลือกจุดรับใหม่",
+                )
+              : !current.bangkok && current.extra
+                ? t("Extra pickup fee applies.", "จุดรับนี้มีค่ารับพิเศษ")
+                : undefined
+        }
+      >
+        {!current && (
+          <option value="" disabled>
+            {t("Choose a pickup", "เลือกจุดรับ")}
+          </option>
+        )}
+        {choices.map((point) => (
+          <option key={point.id} value={point.id}>
+            {point.name[lang]}
+          </option>
+        ))}
+      </TextField>
+      {current?.id === "hotel" && (
+        <TextField
+          required
+          name="pickupAddress"
+          label={t("Bangkok hotel and address", "โรงแรมและที่อยู่ในกรุงเทพฯ")}
+          defaultValue={row?.pickupAddress ?? ""}
+          slotProps={{ htmlInput: { minLength: 3, maxLength: 200 } }}
+          helperText={t("Bangkok pickup is free.", "รับในกรุงเทพฯ ฟรี")}
+        />
+      )}
+    </>
   );
 }
 
 function Reservation({
   row,
   tours,
+  pickups,
   refresh,
 }: {
   row: Row;
   tours: Tour[];
+  pickups: Pickup[];
   refresh: Refresh;
 }) {
   const { t, lang, notify } = useAdmin();
@@ -143,7 +242,7 @@ function Reservation({
   const [key, setKey] = useState("");
   const confirmed = row.status === "CONFIRMED";
   async function move(e: FormEvent<HTMLFormElement>) {
-    const { date, slot, extra } = fields(e);
+    const data = fields(e);
     const token = key || crypto.randomUUID();
     setKey(token);
     setPending(true);
@@ -152,9 +251,9 @@ function Reservation({
         "reschedule",
         {
           ref: row.ref,
-          date,
-          slot,
-          extra: extra === "1",
+          date: data.date,
+          slot: data.slot,
+          ...pickupFields(pickups, tours[row.trip], data),
           key: token,
           acceptedTotal: revision?.total,
         },
@@ -201,8 +300,11 @@ function Reservation({
         </h3>
         <p>
           {calendarDate(row.date, lang)} · {row.meetTime} · {row.pickup[lang]}
+          {row.pickupAddress && " · " + row.pickupAddress}
         </p>
+        {row.planName?.[lang] && <p>{row.planName[lang]}</p>}
         <p>
+          {row.days && row.days > 1 && row.days + t(" days · ", " วัน · ")}
           {row.count} {t("travellers", "คน")} · {t("Children", "เด็ก")}{" "}
           {row.children} · {t("Payment pending", "ยังไม่ได้ชำระเงิน")}
         </p>
@@ -298,8 +400,8 @@ function Reservation({
         >
           <div className="row">
             <Day date={row.date} />
-            <TimeSelect slot={row.slot} />
-            <PickupSelect extra={row.extra} />
+            <TimeSelect slot={row.slot} tour={tours[row.trip]} />
+            <PickupSelect pickups={pickups} row={row} tour={tours[row.trip]} />
           </div>
           {revision && (
             <Alert severity="warning">
@@ -335,9 +437,11 @@ function Reservation({
 
 function ManualBooking({
   tours,
+  pickups,
   refresh,
 }: {
   tours: Tour[];
+  pickups: Pickup[];
   refresh: Refresh;
 }) {
   const { lang, t, notify } = useAdmin();
@@ -346,6 +450,11 @@ function ManualBooking({
   const [ref, setRef] = useState("");
   const [alternative, setAlternative] = useState("");
   const [revision, setRevision] = useState(0);
+  const [trip, selectTour] = useState(() => tours.findIndex((t) => t.active));
+  const tour = tours[trip];
+  const capacity = tour?.maxPassengers ?? 4;
+  const airport = tour?.kind === "airport";
+  const minDays = airport ? 1 : (tour?.minDays ?? 1);
   async function submit(e: FormEvent<HTMLFormElement>) {
     const form = e.currentTarget;
     const data = fields(e);
@@ -367,7 +476,9 @@ function ManualBooking({
             date: data.date,
             count: Number(data.adults) + Number(data.children),
             children: Number(data.children),
-            extra: data.extra === "1",
+            ...pickupFields(pickups, tour, data),
+            days: airport ? 1 : Number(data.days ?? minDays),
+            ...(data.planId && !airport ? { planId: data.planId } : {}),
             slot: data.slot,
             service: "private",
           },
@@ -395,6 +506,7 @@ function ManualBooking({
         setRef(booking.ref);
         setQuote(null);
         form.reset();
+        selectTour(tours.findIndex((t) => t.active));
         setRevision((v) => v + 1);
         await refresh();
       }
@@ -416,10 +528,16 @@ function ManualBooking({
       <h2>{t("New private booking", "จองรถเหมาส่วนตัว")}</h2>
       <p>
         {t(
-          "One 4-seat car. Staff bookings use the regular fare.",
-          "รถ 4 ที่นั่ง 1 คัน การจองโดยเจ้าหน้าที่ใช้ราคาปกติ",
+          `Up to ${capacity} passengers. Staff bookings use the regular fare.`,
+          `ผู้โดยสารสูงสุด ${capacity} คน การจองโดยเจ้าหน้าที่ใช้ราคาปกติ`,
         )}
       </p>
+      <small>
+        {t(
+          "Expressway tolls, tollway charges and parking are excluded.",
+          "ราคาไม่รวมค่าทางด่วน ค่าทางยกระดับโทลล์เวย์ และค่าจอดรถ",
+        )}
+      </small>
       {ref && (
         <Alert severity="success">
           {t("Booking confirmed", "ยืนยันการจองแล้ว")} · {ref}
@@ -444,12 +562,46 @@ function ManualBooking({
         }}
       >
         <div className="row">
-          <TourSelect tours={tours} />
+          <TourSelect tours={tours} onSelect={selectTour} />
           <Day />
         </div>
-        <div className="row">
-          <TimeSelect />
-          <PickupSelect />
+        <div key={trip} className="row">
+          <TimeSelect tour={tour} />
+          {!airport && (
+            <TextField
+              select
+              slotProps={{ select: { native: true } }}
+              name="days"
+              label={t("Days", "จำนวนวัน")}
+              defaultValue={minDays}
+            >
+              {Array.from({ length: 8 - minDays }, (_, i) => (
+                <option key={i} value={minDays + i}>
+                  {minDays + i}
+                </option>
+              ))}
+            </TextField>
+          )}
+          {!airport && !!tour?.plans?.length && (
+            <TextField
+              select
+              name="planId"
+              slotProps={{
+                select: { native: true },
+                inputLabel: { shrink: true },
+              }}
+              label={t("Itinerary", "แผนการเดินทาง")}
+              defaultValue=""
+            >
+              <option value="">{t("Main itinerary", "แผนหลัก")}</option>
+              {tour.plans.map((plan) => (
+                <option key={plan.id} value={plan.id}>
+                  {plan.name[lang]}
+                </option>
+              ))}
+            </TextField>
+          )}
+          <PickupSelect pickups={pickups} tour={tour} />
         </div>
         <div className="row">
           <TextField
@@ -458,7 +610,7 @@ function ManualBooking({
             required
             defaultValue={1}
             label={t("Adults", "ผู้ใหญ่")}
-            slotProps={{ htmlInput: { min: 1, max: 4 } }}
+            slotProps={{ htmlInput: { min: 1, max: capacity } }}
           />
           <TextField
             type="number"
@@ -466,18 +618,31 @@ function ManualBooking({
             required
             defaultValue={0}
             label={t("Children", "เด็ก")}
-            slotProps={{ htmlInput: { min: 0, max: 3 } }}
+            slotProps={{ htmlInput: { min: 0, max: capacity - 1 } }}
           />
         </div>
       </fieldset>
       {quote && (
         <>
           <div className="preview">
+            {quote.pickup?.[lang] && (
+              <p>
+                {t("Pickup point", "จุดรับ")} · {quote.pickup[lang]}
+                {quote.pickupAddress && " · " + quote.pickupAddress}
+              </p>
+            )}
+            {quote.planName?.[lang] && <p>{quote.planName[lang]}</p>}
             {t("Car", "ค่ารถ")} {money(quote.baseFare, lang)} +{" "}
             {t("Pickup", "ค่ารับเพิ่ม")} {money(quote.pickupFee, lang)}
             <h3>
               {t("Total", "ยอดสุทธิ")} · {money(quote.total, lang)}
             </h3>
+            <p>
+              {t(
+                "Expressway tolls, tollway charges and parking are excluded.",
+                "ราคาไม่รวมค่าทางด่วน ค่าทางยกระดับโทลล์เวย์ และค่าจอดรถ",
+              )}
+            </p>
             <small>
               {t("Valid until", "ใช้ได้ถึง")} {bangkokTime(quote.expiresAt, lang)}{" "}
               · {t("Bangkok time", "เวลาไทย")}
@@ -540,8 +705,10 @@ function ManualBooking({
 function Fleet({ data, refresh }: { data: Resources; refresh: Refresh }) {
   const { t, lang } = useAdmin();
   const { save, busy } = useSave(refresh, "trips");
-  const [kind, setKind] = useState("maintenance");
   const { tours, blocks, closures } = data;
+  const [selected, selectTrip] = useState(() =>
+    tours.findIndex((t) => t.active),
+  );
   const task = (value: string) =>
     value === "maintenance"
       ? t("Maintenance", "ปิดซ่อม")
@@ -587,30 +754,17 @@ function Fleet({ data, refresh }: { data: Resources; refresh: Refresh }) {
         ))}
         <form
           onSubmit={(e) => {
-            const { date, start, end, trip } = fields(e);
+            const { date, start, end } = fields(e);
             save("block", {
               date,
-              kind,
+              kind: "maintenance",
               start,
               end,
-              ...(kind === "shared" ? { trip: Number(trip) } : {}),
             });
           }}
         >
           <div className="row">
-            <TextField
-              select
-              label={t("Use", "จัดรถสำหรับ")}
-              value={kind}
-              onChange={(e) => setKind(e.target.value)}
-            >
-              {["maintenance", "shared"].map((value) => (
-                <MenuItem key={value} value={value}>
-                  {task(value)}
-                </MenuItem>
-              ))}
-            </TextField>
-            {kind === "shared" && <TourSelect tours={tours} />}
+            <strong>{t("Schedule maintenance", "กำหนดช่วงปิดซ่อมรถ")}</strong>
             <Day />
           </div>
           <div className="row">
@@ -646,7 +800,7 @@ function Fleet({ data, refresh }: { data: Resources; refresh: Refresh }) {
           <div className="row" key={item.id}>
             <b>{tours[item.trip]?.name[lang]}</b>{" "}
             {calendarDate(item.date, lang)} ·{" "}
-            {item.slot === "late" ? "08:30" : "07:30"}
+            {tourTimes(item.slot, tours[item.trip]).departureTime}
             <Button
               disabled={busy}
               onClick={() =>
@@ -669,9 +823,9 @@ function Fleet({ data, refresh }: { data: Resources; refresh: Refresh }) {
           }}
         >
           <div className="row">
-            <TourSelect tours={tours} />
+            <TourSelect tours={tours} onSelect={selectTrip} />
             <Day />
-            <TimeSelect />
+            <TimeSelect key={selected} tour={tours[selected]} />
           </div>
           <Button type="submit" disabled={busy} variant="outlined">
             {t("Close departure", "ปิดรับจองรอบนี้")}
@@ -690,6 +844,7 @@ export default function Operations() {
   const [filter, setFilter] = useState("all");
   if (!data) return <CircularProgress />;
   const { rows, tours } = data;
+  const pickups = data.pickups.filter((point) => point.active);
   const visible = rows.filter(
     (row) =>
       (filter === "all" ||
@@ -785,12 +940,15 @@ export default function Operations() {
               key={row.ref + row.scheduleVersion}
               row={row}
               tours={tours}
+              pickups={pickups}
               refresh={refresh}
             />
           ))}
         </>
       )}
-      {tab === "new" && <ManualBooking tours={tours} refresh={refresh} />}
+      {tab === "new" && (
+        <ManualBooking tours={tours} pickups={pickups} refresh={refresh} />
+      )}
       {tab === "fleet" && <Fleet data={data} refresh={refresh} />}
     </>
   );

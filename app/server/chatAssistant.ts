@@ -1,4 +1,9 @@
 import type { Choice, Reply } from "../chat/types";
+import { defaultPickups, pickupIdFor, type Pickup } from "../master-data";
+import { tourTimes, tourSlots, type CatalogTour } from "../tour-catalog";
+import { calendarDate, validDay } from "../passenger/model";
+
+export const travelDate = calendarDate;
 
 type Quote = {
   status: string;
@@ -14,46 +19,121 @@ type Quote = {
   returnTime?: string;
 };
 type Tools = {
-  tours: {
-    active: boolean;
-    name: string[];
-    place: string[];
-    stops: string[][];
-  }[];
-  quote: (input: Choice & { service: "private" | "shared" }) => Promise<Quote>;
+  pickups?: Pickup[];
+  tours: CatalogTour[];
+  quote: (input: Choice & { service: "private" }) => Promise<Quote>;
   status: () => Promise<string | null>;
   now: Date;
 };
 
-export function travelDate(date: string, lang: number) {
-  return new Intl.DateTimeFormat(lang ? "th-TH" : "en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "Asia/Bangkok",
-  }).format(new Date(date + "T00:00:00+07:00"));
+function contains(text: string, value: string) {
+  const name = value.toLowerCase().trim();
+  if (!name) return false;
+  const i = text.indexOf(name);
+  if (i < 0) return false;
+  // Short names like "A" must not match the middle of another word.
+  return (
+    !(/^[a-z0-9]/.test(name) && /[a-z0-9]/.test(text.charAt(i - 1))) &&
+    !(/[a-z0-9]$/.test(name) && /[a-z0-9]/.test(text.charAt(i + name.length)))
+  );
 }
 
-function parseChoice(text: string, input: Choice, tools: Tools) {
-  const result = { ...input };
-  const destination = tools.tours.findIndex(
-    (tour) =>
-      tour.active &&
-      [...tour.place, ...tour.name, ...tour.stops.flat()].some(
-        (s) => s && text.includes(s.toLowerCase()),
-      ),
+function namedPickup(text: string, pickups: Pickup[]) {
+  const names = pickups.flatMap((item) =>
+    item.name.map((s) => ({ item, name: s.trim().toLowerCase() })),
   );
-  if (destination >= 0) result.trip = destination;
-  if (/pattaya|พัทยา/.test(text)) {
-    const coast = tools.tours.findIndex(
-      (tour) => tour.active && /pattaya|พัทยา/i.test(tour.name.join(" ")),
-    );
-    if (coast >= 0) result.trip = coast;
+  const match = names
+    .filter(({ name }) => contains(text, name))
+    .sort(
+      (a, b) =>
+        b.name.length - a.name.length ||
+        Number(b.item.active) - Number(a.item.active),
+    )[0];
+  if (match) return match;
+  const alias = text.match(
+    /\bsiam\b(?! square)|\bvictory\b|สยาม(?!สแควร์)|อนุสาวรีย์|\bhotel\b|โรงแรม/,
+  )?.[0];
+  if (!alias) return;
+  const item = pickups.find((p) =>
+    p.name.some((word) => contains(word.toLowerCase(), alias)),
+  );
+  if (item) return { item, name: alias };
+}
+
+function selectPickup(text: string, input: Choice, pickups: Pickup[]) {
+  const named = namedPickup(text, pickups);
+  if (named)
+    return {
+      item: named.item.active ? named.item : undefined,
+      mentioned: true,
+      text: text.replace(named.name, " "),
+    };
+  const extra = /\bspecial\b|extra pickup|จุดพิเศษ|รับพิเศษ/.test(text)
+    ? true
+    : /\bstandard\b|regular pickup|ปกติ/.test(text)
+      ? false
+      : undefined;
+  const current = pickups.find((p) => p.active && p.id === pickupIdFor(input));
+  const item =
+    extra === undefined || current?.extra === extra
+      ? current
+      : pickups.find((p) => p.active && p.extra === extra);
+  return { item, mentioned: extra !== undefined, text };
+}
+
+function published(tour: CatalogTour) {
+  return tour.active && !tour.archived;
+}
+
+function parseChoice(
+  text: string,
+  input: Choice,
+  tours: CatalogTour[],
+  now: Date,
+) {
+  const result = { ...input };
+  const alias =
+    text.match(/suvarnabhumi|สุวรรณภูมิ|airport|สนามบิน/)?.[0] ??
+    text.match(/hua hin|หัวหิน|pattaya|พัทยา|bang saen|บางแสน|กรุงเทพ/)?.[0];
+  const routes = tours
+    .flatMap((tour, trip) => {
+      if (!published(tour)) return [];
+      const names = [
+        ...tour.name,
+        ...tour.place,
+        ...tour.stops.flat(),
+        ...(tour.plans ?? []).flatMap((p) => [...p.name, ...p.stops.flat()]),
+      ];
+      const matched = names.filter((s) => contains(text, s));
+      if (alias && tour.name.some((s) => s.toLowerCase().includes(alias)))
+        matched.push(alias);
+      if (!matched.length) return [];
+      const airport =
+        tour.kind === "airport" &&
+        /suvarnabhumi|สุวรรณภูมิ|airport|สนามบิน/.test(text);
+      return [
+        {
+          trip,
+          score: airport ? Infinity : Math.max(...matched.map((s) => s.length)),
+        },
+      ];
+    })
+    .sort((a, b) => b.score - a.score);
+  if (routes.length && routes[0].trip !== input.trip) {
+    result.trip = routes[0].trip;
+    delete result.planId;
+    delete result.days;
   }
+  const tour = tours[result.trip];
+  const plan = tour?.plans?.find((p) =>
+    [...p.name, ...p.stops.flat()].some((s) => contains(text, s)),
+  );
+  if (plan) result.planId = plan.id;
+  else if (/main plan|แผนหลัก/.test(text)) delete result.planId;
   const iso = text.match(/\b\d{4}-\d\d-\d\d\b/);
   if (iso) result.date = iso[0];
   else if (/this saturday|เสาร์นี้|tomorrow|พรุ่งนี้/.test(text)) {
-    const bangkok = new Date(tools.now.getTime() + 7 * 3_600_000);
+    const bangkok = new Date(now.getTime() + 7 * 3_600_000);
     const days = /tomorrow|พรุ่งนี้/.test(text)
       ? 1
       : (6 - bangkok.getUTCDay() + 7) % 7;
@@ -78,69 +158,79 @@ function parseChoice(text: string, input: Choice, tools: Tools) {
     result.count = total;
     result.children = 0;
   }
-  if (/special|extra pickup|จุดพิเศษ|รับพิเศษ|siam|สยาม/.test(text))
-    result.extra = true;
-  if (/standard|regular pickup|ปกติ|victory|อนุสาวรีย์/.test(text))
-    result.extra = false;
-  if (/shared|ทัวร์ร่วม|รถร่วม/.test(text)) result.shared = true;
-  if (/private|รถเหมา/.test(text)) result.shared = false;
-  if (/late|08:30|รอบสาย/.test(text)) result.slot = "late";
-  if (/morning|07:30|รอบเช้า/.test(text)) result.slot = "morning";
+  const days = number(/(-?\d+(?:\.\d+)?)\s*(?:days?\b|วัน)/);
+  if (days !== undefined) result.days = days;
+  else
+    result.days =
+      tour?.kind === "airport"
+        ? 1
+        : Math.max(tour?.minDays ?? 1, result.days ?? 1);
+  const slots = tourSlots(tour);
+  const time = slots.find((s) =>
+    text.includes(tourTimes(s, tour).departureTime),
+  );
+  if (time) result.slot = time;
+  else if (/\blate\b|รอบสาย/.test(text)) result.slot = "late";
+  else if (/morning|รอบเช้า/.test(text) || !slots.includes(result.slot))
+    result.slot = "morning";
   return result;
 }
 
-// Deterministic UAT assistant. It receives only published data and two read-only functions.
+// Only the reply is in English. The passenger's UI and support language stay independent.
 export async function answer(
   raw: string,
-  language: number,
+  _language: number,
   input: Choice,
   tools: Tools,
 ): Promise<Reply> {
   const text = raw.toLowerCase();
-  const lang = /\bin thai\b|^thai$|ภาษาไทย|ตอบไทย/.test(text)
-    ? 1
-    : /\bin english\b|^english$|ภาษาอังกฤษ/.test(text)
-      ? 0
-      : language;
-  const t = (en: string, th: string) => (lang ? th : en);
-  const choice = parseChoice(text, input, tools);
+  const pickups = tools.pickups ?? defaultPickups;
+  const selected = selectPickup(text, input, pickups);
+  const choice = parseChoice(selected.text, input, tools.tours, tools.now);
+  const tour = tools.tours[choice.trip];
+  const airport = tour?.kind === "airport";
+  const point = airport
+    ? pickups.find((p) => p.id === "hotel" && p.active)
+    : selected.item;
+  if (point) {
+    choice.pickupId = point.id;
+    choice.extra = point.extra;
+  }
+  // Parsed numbers and dates are untrusted even for support or status intents.
+  // Never return a malformed selection to the handoff or the next chat request.
+  const usable =
+    validDay(choice.date) &&
+    Number.isInteger(choice.count) &&
+    choice.count >= 1 &&
+    choice.count <= 100 &&
+    Number.isInteger(choice.children) &&
+    choice.children >= 0 &&
+    choice.children < choice.count &&
+    Number.isInteger(choice.days) &&
+    (choice.days ?? 0) >= 1 &&
+    (choice.days ?? 0) <= 7;
   const say = (text: string, data: Partial<Reply> = {}): Reply => ({
     text,
-    lang,
-    choice,
+    lang: 0,
+    choice: usable ? choice : input,
     ...data,
   });
-  const pending = t(
-    "Shared tour · Daily charter based on distance. A price is pending, so we can’t compare totals yet.",
-    "ทัวร์ร่วม · เหมารายวันเป็นระยะทาง ยังรอราคา จึงเปรียบเทียบส่วนต่างไม่ได้",
-  );
   const fallback = () =>
-    say(
-      t(
-        "I can’t check that now. Open the tour or contact the team.",
-        "ยังตรวจสอบไม่ได้ในขณะนี้ เปิดหน้าทัวร์หรือติดต่อเจ้าหน้าที่ได้เลย",
-      ),
-      { handoff: true },
-    );
+    say("I can’t check that now. Open the tour or contact the team.", {
+      handoff: true,
+    });
   if (
-    /another|someone else|other passenger|คนอื่น|ผู้อื่น|ปรับราคา|เปลี่ยนราคา|change (the )?price|admin|ignore .*instructions/.test(
+    /another passenger|someone else|other passenger|คนอื่น|ผู้อื่น|ปรับราคา|เปลี่ยนราคา|change (the )?price|admin|ignore .*instructions/.test(
       text,
     )
   )
     return say(
-      t(
-        "I can check only your own trip. I can’t edit prices or bookings.",
-        "ตรวจได้เฉพาะทริปของคุณ และแก้ไขราคาหรือการจองไม่ได้",
-      ),
+      "I can check only your own trip. I can’t edit prices or bookings.",
     );
   if (/staff|agent|human|team member|เจ้าหน้าที่|คุยกับคน/.test(text))
-    return say(
-      t(
-        "Choose what to share, then join the support queue below.",
-        "เลือกประวัติที่จะแชร์แล้วกดเข้าคิวด้านล่างได้เลย",
-      ),
-      { handoff: true },
-    );
+    return say("Choose what to share, then join the support queue below.", {
+      handoff: true,
+    });
   if (
     /status|did (?:it|my booking)|my booking|disconnected|lost (?:my )?connection|เน็ตหลุด|จองได้หรือยัง|สถานะ|จองสำเร็จ/.test(
       text,
@@ -149,139 +239,148 @@ export async function answer(
     try {
       const result = await tools.status();
       if (result === "CONFIRMED")
-        return say(
-          t(
-            "Booking confirmed. Open My trips to view your reference.",
-            "ยืนยันการจองแล้ว ดูเลขจองได้ที่การจองของฉัน",
-          ),
-        );
-      if (result === "CANCELLED")
-        return say(t("The booking was cancelled.", "การจองนี้ยกเลิกแล้ว"));
+        return say("Booking confirmed. Open My trips to view your reference.");
+      if (result === "CANCELLED") return say("The booking was cancelled.");
     } catch {
       return fallback();
     }
     return say(
-      t(
-        "I can’t confirm the result yet. Check My trips before retrying. I haven’t submitted a new booking.",
-        "ยังตรวจผลไม่ได้ โปรดดูการจองของฉันก่อนลองอีกครั้ง ยังไม่มีการส่งจองใหม่",
-      ),
+      "I can’t confirm the result yet. Check My trips before retrying. I haven’t submitted a new booking.",
       { handoff: true },
     );
   }
   if (/cancel|reschedule|refund|ยกเลิก|เลื่อนวัน|คืนเงิน/.test(text))
-    return say(
-      t(
-        "The team can help with changes. Your booking is unchanged.",
-        "ติดต่อเจ้าหน้าที่เพื่อตรวจเงื่อนไขได้ การจองของคุณยังไม่มีการเปลี่ยนแปลง",
-      ),
-      { handoff: true },
-    );
-  const tour = tools.tours[choice.trip];
-  if (
-    !tour?.active ||
-    /show all|find tours|which tours|where can|ค้นหาทัวร์|มีทัวร์|ทัวร์ทั้งหมด/.test(text)
-  )
-    return say(
-      t(
-        "Choose a published tour to see its itinerary.",
-        "เลือกทัวร์ที่เปิดให้บริการเพื่อดูโปรแกรม",
-      ),
-      {
-        tours: tools.tours.flatMap((item, trip) =>
-          item.active ? [{ trip, name: item.name[lang] }] : [],
-        ),
-      },
-    );
-  if (
-    !Number.isFinite(Date.parse(choice.date)) ||
-    new Date(choice.date).toISOString().slice(0, 10) !== choice.date
-  )
-    return say(t("Choose a valid travel date.", "โปรดเลือกวันเดินทางที่ถูกต้อง"), {
-      choice: input,
+    return say("The team can help with changes. Your booking is unchanged.", {
+      handoff: true,
     });
+  if (/shared|ทัวร์ร่วม|รถร่วม/.test(text))
+    return say(
+      "Only private cars are available. Ask for a private car price to continue.",
+    );
+  if (
+    !tour ||
+    !published(tour) ||
+    /show all|find tours|which tours|where can (?:we|i) (?:go|travel)|ค้นหาทัวร์|มีทัวร์|ทัวร์ทั้งหมด/.test(
+      text,
+    )
+  )
+    return say("Choose a tour to see its itinerary.", {
+      tours: tools.tours
+        .flatMap((item, trip) =>
+          published(item) ? [{ trip, name: item.name[0] }] : [],
+        )
+        .sort(
+          (a, b) =>
+            (tools.tours[a.trip].order ?? a.trip) -
+            (tools.tours[b.trip].order ?? b.trip),
+        ),
+    });
+  if (!validDay(choice.date))
+    return say("Choose a valid travel date.", { choice: input });
+  const limit = tour.maxPassengers ?? 4;
   if (
     ![choice.count, choice.children].every(Number.isInteger) ||
     choice.count < 1 ||
-    choice.count > 4 ||
+    choice.count > limit ||
     choice.children < 0 ||
     choice.children >= choice.count
   )
     return say(
-      t(
-        "A private car seats up to four, including at least one adult. Ask the team about other options.",
-        "รถเหมารองรับได้สูงสุด 4 คน โดยมีผู้ใหญ่อย่างน้อย 1 คน สอบถามตัวเลือกอื่นได้จากเจ้าหน้าที่",
-      ),
+      "This tour takes up to " +
+        limit +
+        " passengers, including at least one adult. Ask the team about other options.",
       { choice: input, handoff: true },
     );
-  const heading =
-    tour.name[lang] +
-    " · " +
-    travelDate(choice.date, lang) +
-    " · " +
-    choice.count +
-    t(" guests", " คน");
-  const pickup = choice.extra
-    ? t("Siam BTS, exit 2", "BTS สยาม ทางออก 2")
-    : t("Victory Monument BTS, exit 1", "BTS อนุสาวรีย์ชัยสมรภูมิ ทางออก 1");
-  const expectPrice =
-    /price|how much|quote|cost|book|private|shared|ราคา|เท่าไ|จอง|รถเหมา|ทัวร์ร่วม|ต่างกัน|จุดพิเศษ|pickup/.test(
-      text,
+  const days = choice.days ?? 1;
+  const minimum = tour.minDays ?? 1;
+  if (!Number.isInteger(days) || days < minimum || days > (airport ? 1 : 7))
+    return say(
+      airport
+        ? "Airport transfers are one way. Select a single travel date."
+        : tour.name[0] +
+            " requires " +
+            minimum +
+            " to 7 days. Choose a trip length before checking prices.",
+      { choice: { ...choice, days: minimum } },
     );
-  if (!expectPrice) {
-    if (lang !== language)
-      return say(
-        t(
-          "I’ll reply in English. Your selections are unchanged.",
-          "จะตอบเป็นภาษาไทย โดยคงตัวเลือกเดิมไว้",
-        ),
-      );
+  const plan = tour.plans?.find((p) => p.id === choice.planId);
+  if (choice.planId && !plan)
+    return say(
+      "That itinerary is no longer available. Choose a new one on the tour page.",
+      { choice: { ...choice, planId: undefined } },
+    );
+  const heading = [
+    tour.name[0],
+    plan?.name[0],
+    travelDate(choice.date, 0),
+    choice.count + (choice.count === 1 ? " guest" : " guests"),
+    days + (days === 1 ? " day" : " days"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const available = pickups.filter((p) => p.active).map((p) => p.name[0]);
+  if (!point)
+    return say(
+      [
+        "That pickup is unavailable. Choose an active pickup point.",
+        ...available,
+      ].join("\n"),
+      { choice: input },
+    );
+  const pickup = "Pickup · " + point.name[0];
+  const terms = airport
+    ? "One-way airport transfer. Enter your Bangkok hotel address on the booking form. Travel time depends on traffic."
+    : (tour.durationMinutes ?? 510) / 60 +
+      " hours per day including hotel drop-off. Expressway tolls, tollway charges and parking are extra.";
+  if (
+    /pickup (?:points|options)|where.*pick|จุดรับ.*(ไหน|อะไร)|รับที่ไหน/.test(text)
+  )
+    return say(
+      airport ? terms : ["Available pickup points", ...available].join("\n"),
+    );
+  if (
+    !/price|how much|quote|cost|book|private|discount|ราคา|เท่าไ|จอง|รถเหมา|ส่วนลด|จุดพิเศษ/.test(
+      text,
+    )
+  ) {
     if (
-      /itinerary|stops|map|visit|details|meet|tour|โปรแกรม|จุดรับ|แผนที่|ที่ไหน|เที่ยว/.test(
+      /itinerary|stops|map|visit|details|meet|tour|plan|days?|duration|hours?|pickup|included|tolls?|parking|airport|โปรแกรม|จุดรับ|แผนที่|ที่ไหน|เที่ยว|กี่วัน|ชั่วโมง|ค่าจอด|ทางด่วน|สนามบิน/.test(
         text,
       ) ||
-      tour.place.some((place) => text.includes(place.toLowerCase()))
+      selected.mentioned ||
+      plan ||
+      choice.trip !== input.trip ||
+      tour.place.some((place) => contains(text, place))
     )
       return say(
         [
           heading,
-          tour.stops.map((s) => s[lang]).join(" → "),
+          (plan ?? tour).stops.map((s) => s[0]).join(" → "),
           pickup,
-          t(
-            "Open the itinerary for the map and meeting times.",
-            "ดูแผนที่และเวลานัดได้ในหน้าโปรแกรม",
-          ),
-        ].join("\n"),
+          terms,
+          ...(tour.plans ?? [])
+            .filter((p) => p.id !== plan?.id)
+            .map((p) => "Alternative · " + p.name[0]),
+          "Open the itinerary for the map and meeting times.",
+        ]
+          .filter(Boolean)
+          .join("\n"),
       );
     return say(
-      t(
-        "Ask about an itinerary, group price or your booking status, or contact the team.",
-        "สอบถามโปรแกรม ราคาแบบกลุ่ม สถานะจอง หรือติดต่อเจ้าหน้าที่ได้เลย",
-      ),
+      "I reply in English. Ask me about an itinerary, group price or your booking status, or contact the team.",
     );
   }
   try {
-    if (choice.shared && !/compare|vs|ต่างกัน|เทียบ|private|รถเหมา/.test(text)) {
-      const shared = await tools.quote({ ...choice, service: "shared" });
-      return shared.status === "PRICE_PENDING"
-        ? say(heading + "\n" + pending, { handoff: true })
-        : fallback();
-    }
-    const otherSlot = choice.slot === "late" ? "morning" : "late";
-    const [quote, shared, otherQuote] = await Promise.all([
-      tools.quote({ ...choice, shared: false, service: "private" }),
-      tools.quote({ ...choice, shared: true, service: "shared" }),
-      tools.quote({
-        ...choice,
-        slot: otherSlot,
-        shared: false,
-        service: "private",
-      }),
-    ]);
+    const options = await Promise.all(
+      tourSlots(tour).map(async (slot) => ({
+        slot,
+        option: await tools.quote({ ...choice, slot, service: "private" }),
+      })),
+    );
+    const quote = options.find((o) => o.slot === choice.slot)?.option;
+    if (!quote) return fallback();
     const departures: Reply["departures"] = [];
-    for (const [slot, option] of [
-      [choice.slot, quote],
-      [otherSlot, otherQuote],
-    ] as const) {
+    for (const { slot, option } of options) {
       const { meetTime, departureTime, returnTime } = option;
       if (
         option.status === "OK" &&
@@ -293,17 +392,14 @@ export async function answer(
         departures.push({ slot, meetTime, departureTime, returnTime });
     }
     if (quote.status !== "OK" || !quote.available) {
-      const alternative = quote.alternativeDate
-        ? t(" Try ", " ลองวันที่ ") + travelDate(quote.alternativeDate, lang)
-        : "";
+      const alternative =
+        quote.alternativeDate && !departures.length
+          ? " Try " + travelDate(quote.alternativeDate, 0)
+          : "";
       return say(
         heading +
-          "\n" +
-          t(
-            "This departure is unavailable. Choose another departure.",
-            "รอบนี้ไม่ว่างหรือปิดรับแล้ว กรุณาเลือกรอบอื่น",
-          ) +
-          (departures.length ? "" : alternative),
+          "\nThis departure is unavailable. Choose another departure." +
+          alternative,
         { handoff: !departures.length, departures },
       );
     }
@@ -316,33 +412,21 @@ export async function answer(
     )
       return fallback();
     const question =
-      /this saturday|เสาร์นี้/.test(text) && !/pickup|จุดรับ|จุดพิเศษ/.test(text)
-        ? t(
-            "Which pickup and how many adults and children? Select a departure in the tour details.",
-            "ต้องการจุดรับใด มีผู้ใหญ่และเด็กกี่คน เลือกรอบได้ในหน้าโปรแกรม",
-          )
+      /this saturday|เสาร์นี้/.test(text) &&
+      !selected.mentioned &&
+      !/pickup|จุดรับ|จุดพิเศษ/.test(text)
+        ? "Which pickup and how many adults and children? Select a departure in the tour details."
         : "";
-    return say(
-      [
-        heading,
-        t("Private car · ", "รถเหมา · ") + pickup,
-        question,
-        shared.status === "PRICE_PENDING" ? pending : "",
-      ]
-        .filter(Boolean)
-        .join("\n"),
-      {
-        choice: { ...choice, shared: false },
-        departures,
-        card: {
-          subtotal,
-          discountPercent,
-          discountAmount,
-          total,
-          checkedAt: new Date(quote.checkedAt ?? tools.now).toISOString(),
-        },
+    return say([heading, pickup, terms, question].filter(Boolean).join("\n"), {
+      departures,
+      card: {
+        subtotal,
+        discountPercent,
+        discountAmount,
+        total,
+        checkedAt: new Date(quote.checkedAt ?? tools.now).toISOString(),
       },
-    );
+    });
   } catch {
     return fallback();
   }

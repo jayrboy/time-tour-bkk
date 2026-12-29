@@ -25,6 +25,11 @@ const values = {
       ],
     },
   ],
+  usdRate: 32,
+  usdAuto: false,
+  depositPercent: 20,
+  contactPhone: "",
+  contactPhone2: "",
   baseFare: 3000,
   extraFare: 300,
   discountEnabled: true,
@@ -112,6 +117,10 @@ try {
   const prices = await preview.innerText();
   for (const s of ["WEB", "ADMIN", "4,000", "4,300", "3,600", "3,870"])
     assert.ok(prices.includes(s), s);
+  assert.match(prices, /USD 125.00/);
+  assert.match(prices, /Deposit preview.+THB 800/);
+  await panel.getByLabel("Contact phone 1").fill("092-257-8652");
+  assert.match(await preview.innerText(), /092-257-8652/);
   await open("notifications/templates");
   await panel
     .getByLabel("Message", { exact: true })

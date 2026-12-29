@@ -2,6 +2,14 @@ import { db } from "./db";
 import { digest } from "./auth";
 import config from "./communication.json";
 import { settings } from "./settings";
+import {
+  emailSettings,
+  emailInfo,
+  emailStatus,
+  submitEmail,
+  type EmailRevision,
+} from "./email";
+import { deliveryStatus } from "./email-provider";
 import { bookingRows, type BookingRecord } from "./booking";
 import {
   renderTemplate,
@@ -14,6 +22,7 @@ import { roles } from "../platform";
 
 type Settings = Awaited<ReturnType<typeof settings>>;
 export type Notice = {
+  ref?: string;
   id: string;
   heading: string;
   body: string;
@@ -36,6 +45,9 @@ type Delivery = {
   locale: string;
   attempts: number;
   nextAttempt?: Date;
+  claimedAt?: Date;
+  emailVersion?: number;
+  live?: boolean;
   masked: string;
   html?: string;
   recipientId?: string;
@@ -142,9 +154,18 @@ function fields(r: BookingRecord, s: Settings, locale: string) {
   };
 }
 function mailContent(heading: string, body: string, th: boolean) {
+  const host =
+    process.env.VERCEL_PROJECT_PRODUCTION_URL || "time-tour-bkk.vercel.app";
   const actions = Object.values(config.emailActions)
     .map(
-      (a) => '<a href="' + a.route + '">' + a[th ? "th-TH" : "en-GB"] + "</a>",
+      (a) =>
+        '<a href="https://' +
+        escapeHtml(host) +
+        (th ? "/th" : "/en") +
+        a.route +
+        '">' +
+        a[th ? "th-TH" : "en-GB"] +
+        "</a>",
     )
     .join(" · ");
   return (
@@ -157,14 +178,25 @@ function mailContent(heading: string, body: string, th: boolean) {
     "</main>"
   );
 }
-const failures = ["BOUNCE", "QUOTA", "TIMEOUT", "FAILED"];
-function sendResult(mode: Settings["simulation"], at: Date, attempts: number) {
-  if (mode === "TEMPORARY" && attempts <= config.channels.EMAIL.maxRetries)
+const failures = ["BOUNCE", "QUOTA", "TIMEOUT", "FAILED", "BLOCKED"];
+function sendResult(
+  mode: Settings["simulation"] | "ACCEPTED" | "FAILED" | "BLOCKED",
+  at: Date,
+  attempts: number,
+  maxRetries: number,
+  retryAfter = 0,
+) {
+  if (mode === "TEMPORARY" && attempts <= maxRetries)
     return {
       status: "RETRY",
       attempts,
       nextAttempt: new Date(
-        +at + config.channels.EMAIL.retryDelaySeconds[attempts - 1] * 1000,
+        +at +
+          Math.max(
+            retryAfter,
+            config.channels.EMAIL.retryDelaySeconds[attempts - 1],
+          ) *
+            1000,
       ),
     };
   return {
@@ -179,6 +211,7 @@ async function deliver(
   event: string,
   at: Date,
   channel: string,
+  profile?: EmailRevision,
   manual = "",
 ) {
   const _id = [r.ref, r.scheduleVersion, event, channel, manual].join(":");
@@ -191,14 +224,33 @@ async function deliver(
     locale,
     fields(r, s, locale),
   );
-  if (!content) return;
+  if (!content) return false;
   const email = channel === "EMAIL";
   const recipientId = email ? digest(r.email) : "";
-  const blocked =
-    email && (await jobs.findOne({ recipientId, status: "BOUNCE" }));
-  const outcome = email
-    ? sendResult(blocked ? "BOUNCE" : s.simulation, at, 1)
-    : { status: "IN_APP", attempts: 1 };
+  const mode = email && profile ? deliveryStatus(profile.value) : "IN_APP";
+  const live = mode === "LIVE";
+  let outcome: Pick<Delivery, "attempts" | "status" | "nextAttempt"> = {
+    status: mode,
+    attempts: 0,
+  };
+  if (mode === "IN_APP") outcome.attempts = 1;
+  else if (mode === "SIMULATE" && profile) {
+    const blocked = await jobs.findOne({
+      recipientId,
+      status: "BOUNCE",
+      live: { $ne: true },
+    });
+    outcome = sendResult(
+      blocked ? "BOUNCE" : s.simulation,
+      at,
+      1,
+      profile.value.maxRetries,
+    );
+  } else if (live) {
+    // Turning on live delivery must never replay old simulated/offline events.
+    outcome.status =
+      profile?.liveSince && at >= profile.liveSince ? "QUEUED" : "SKIPPED";
+  }
   const item: Delivery = {
     _id,
     ref: r.ref,
@@ -212,14 +264,74 @@ async function deliver(
     locale,
     masked: email ? r.email.slice(0, 1) + "***@***" : "",
     recipientId,
+    ...(email && profile ? { emailVersion: profile.version, live } : {}),
   };
   if (email)
     item.html = mailContent(content.heading, content.body, locale === "th-TH");
   await jobs.updateOne({ _id }, { $setOnInsert: item }, { upsert: true });
+  if (manual && profile && outcome.status === "QUEUED")
+    await attemptLive(item, profile);
+  return true;
+}
+
+// Claim before any external request. Expired claims are marked unknown, not
+// reissued. A provider timeout does not establish that sending failed.
+async function attemptLive(job: Delivery, profile: EmailRevision) {
+  const claim = await jobs.updateOne(
+    {
+      _id: job._id,
+      status: job.status,
+      live: true,
+      attempts: job.attempts,
+      emailVersion: job.emailVersion,
+    },
+    {
+      $set: { status: "SENDING", claimedAt: new Date() },
+      $inc: { attempts: 1 },
+    },
+  );
+  if (!claim.modifiedCount) return;
+  const [row] = await bookingRows({ ref: job.ref });
+  const now = new Date();
+  const stale =
+    !row ||
+    row.scheduleVersion !== job.revision ||
+    job.emailVersion !== profile.version ||
+    digest(row.email) !== job.recipientId ||
+    (job.event === "TRIP_DAY" &&
+      (row.status !== "CONFIRMED" ||
+        now >= row.meetingAt ||
+        !(await settings()).reminders)) ||
+    (job.attempts > 0 && +now - +job.at >= 23 * 3600000);
+  let result: Pick<Delivery, "status" | "nextAttempt"> = {
+    status: "CANCELLED",
+  };
+  if (!stale) {
+    const outcome = await submitEmail(profile, {
+      id: job._id,
+      to: row.email,
+      subject: job.heading,
+      text: job.body,
+      html: job.html,
+    });
+    result = sendResult(
+      outcome.status,
+      now,
+      job.attempts + 1,
+      profile.value.maxRetries,
+      "retryAfter" in outcome ? outcome.retryAfter : 0,
+    );
+  }
+  await jobs.updateOne(
+    { _id: job._id, status: "SENDING", attempts: job.attempts + 1 },
+    { $set: result },
+  );
 }
 export async function resend(r: BookingRecord, key: string) {
-  const s = await settings();
-  await deliver(
+  const [s, profile] = await Promise.all([settings(), emailSettings()]);
+  const mode = deliveryStatus(profile.value);
+  if (mode === "OFF" || mode === "BLOCKED") return false;
+  return deliver(
     r,
     s,
     r.status === "CANCELLED"
@@ -229,6 +341,7 @@ export async function resend(r: BookingRecord, key: string) {
         : "BOOKING_CONFIRMED",
     new Date(),
     "EMAIL",
+    profile,
     "resend-" + key,
   );
 }
@@ -237,6 +350,7 @@ async function materialize(
   s: Settings,
   now: Date,
   channels: string[],
+  profile?: EmailRevision,
 ) {
   if (!rows.length) return;
   const existing = new Set(
@@ -253,7 +367,7 @@ async function materialize(
     for (const channel of channels) {
       const missing = (type: string) =>
         !existing.has([r.ref, r.scheduleVersion, type, channel, ""].join(":"));
-      if (missing(event)) await deliver(r, s, event, last.at, channel);
+      if (missing(event)) await deliver(r, s, event, last.at, channel, profile);
       if (
         s.reminders &&
         missing("TRIP_DAY") &&
@@ -261,27 +375,51 @@ async function materialize(
       ) {
         const [latest] = await bookingRows({ ref: r.ref, status: "CONFIRMED" });
         if (latest?.scheduleVersion === r.scheduleVersion)
-          await deliver(latest, s, "TRIP_DAY", now, channel);
+          await deliver(latest, s, "TRIP_DAY", now, channel, profile);
       }
     }
   }
 }
-export async function processNotifications(now = new Date()) {
-  const [rows, s] = await Promise.all([bookingRows(), settings()]);
+export async function processNotifications(now = new Date(), ref?: string) {
+  const scope = ref === undefined ? {} : { ref };
+  const [rows, s, profile] = await Promise.all([
+    bookingRows(scope),
+    settings(),
+    emailSettings(),
+  ]);
   const recent = new Map(rows.map((r) => [r.ref, r]));
-  await materialize(rows, s, now, ["IN_APP", "EMAIL"]);
+  await materialize(rows, s, now, ["IN_APP", "EMAIL"], profile);
+  await jobs.updateMany(
+    {
+      ...scope,
+      status: "SENDING",
+      claimedAt: { $lte: new Date(Date.now() - 120000) },
+    },
+    { $set: { status: "TIMEOUT" } },
+  );
   for (const j of await jobs
-    .find({ status: "RETRY", nextAttempt: { $lte: now } })
+    .find({
+      ...scope,
+      $or: [
+        { status: "QUEUED", live: true },
+        { status: "RETRY", nextAttempt: { $lte: now } },
+      ],
+    })
     .toArray()) {
+    if (j.live) {
+      await attemptLive(j, profile);
+      continue;
+    }
     const r = recent.get(j.ref);
     const stale =
+      profile.value.deliveryMode !== "SIMULATE" ||
       !r ||
       r.scheduleVersion !== j.revision ||
       (j.event === "TRIP_DAY" &&
         (now >= r.meetingAt || r.status !== "CONFIRMED" || !s.reminders));
     const result = stale
       ? { status: "CANCELLED" }
-      : sendResult(s.simulation, now, j.attempts + 1);
+      : sendResult(s.simulation, now, j.attempts + 1, profile.value.maxRetries);
     await jobs.updateOne(
       { _id: j._id, status: "RETRY", attempts: j.attempts },
       { $set: result },
@@ -289,8 +427,7 @@ export async function processNotifications(now = new Date()) {
   }
 }
 export async function deliveryLog() {
-  await processNotifications();
-  const [list, rows, s] = await Promise.all([
+  const [list, rows, s, status] = await Promise.all([
     jobs
       .find({ channel: "EMAIL" }, { projection: { recipientId: 0 } })
       .sort({ at: -1 })
@@ -298,17 +435,19 @@ export async function deliveryLog() {
       .toArray(),
     bookingRows(),
     settings(),
+    emailStatus(),
   ]);
   const pending = rows
     .filter(
       (r) =>
+        (status === "SIMULATE" || status === "LIVE") &&
         r.status === "CONFIRMED" &&
         r.meetingAt > new Date() &&
         s.reminders &&
         reminderTime(r.meetingAt, s.leadMinutes) > new Date(),
     )
     .map((r) => ({ ref: r.ref, at: reminderTime(r.meetingAt, s.leadMinutes) }));
-  return { list, pending };
+  return { list, pending, emailStatus: status };
 }
 export async function guestNotices(
   owner: string,
@@ -327,6 +466,7 @@ export async function guestNotices(
   for (const j of entries)
     notices.push({
       id: j._id,
+      ref: j.ref,
       heading: j.heading,
       body: j.body,
       at: j.at,
@@ -382,6 +522,21 @@ export async function staffNotices(user: Account, lang: number) {
       });
   }
   if (user.role === "admin") {
+    const { quotas, value, status } = await emailInfo();
+    if (status === "LIVE") {
+      for (const [index, { used, limit }] of quotas.entries()) {
+        if (used === null || used * 100 < limit * value.quotaAlertPercent)
+          continue;
+        const period = now.toISOString().slice(0, index ? 7 : 10);
+        items.push({
+          id: "email-quota-" + period,
+          heading: lang ? "ใกล้ถึงโควตาอีเมล" : "Email quota alert",
+          body: "Resend · " + period + " UTC · " + used + " / " + limit,
+          at: now,
+          target: "email",
+        });
+      }
+    }
     for (const r of await bookingRows()) {
       for (const e of r.events) {
         const values = fields(r, s, locale);

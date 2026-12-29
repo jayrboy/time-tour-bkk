@@ -11,19 +11,23 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
-  Bell,
   Compass,
   Globe2,
   Map,
   MessagesSquare,
+  Star,
   Ticket,
   X,
 } from "lucide-react";
-import Inbox from "../Inbox";
+import Inbox, { BookingHelp, useBookingNotices } from "../Inbox";
+import Reviews from "../Reviews";
 import PassengerChat from "../chat/PassengerChat";
+import { defaultPickups } from "../master-data";
 import SiteTheme from "../SiteTheme";
 import {
   calendarDate,
+  travelDates,
+  firstDeparture,
   money,
   request,
   tr,
@@ -37,7 +41,8 @@ import {
 import Explore from "./Explore";
 import { Checkout, Detail, Receipt } from "./Booking";
 
-type Panel = "" | "detail" | "review" | "done" | "list";
+type Panel =
+  "" | "detail" | "review" | "done" | "list" | "notifications" | "reviews";
 type Props = {
   initialConfig: Config;
   initialLang: number;
@@ -45,7 +50,7 @@ type Props = {
   initialPanel: string;
   initialDate: string;
   initialSlot: Choice["slot"];
-  minDate: string;
+  initialNow: number;
 };
 type Problem = {
   error: string;
@@ -64,6 +69,10 @@ const blankContact = (locale: number): Contact => ({
 function problemText(problem: Problem, lang: number) {
   const t = tr(lang);
   const messages: Record<string, string> = {
+    PICKUP_ADDRESS: t(
+      "Enter your Bangkok hotel or pickup address (3–200 characters).",
+      "ระบุชื่อโรงแรมหรือที่อยู่จุดรับในกรุงเทพฯ 3–200 ตัวอักษร",
+    ),
     DATE: t(
       "Select your travel date to check the price.",
       "กรุณาเลือกวันเดินทางเพื่อเช็กราคา",
@@ -76,7 +85,10 @@ function problemText(problem: Problem, lang: number) {
       "No car is available for this departure. Choose another date.",
       "รอบนี้ไม่มีรถว่าง กรุณาเลือกวันใหม่",
     ),
-    CAPACITY: t("One car seats up to four people.", "รถหนึ่งคันรองรับไม่เกิน 4 คน"),
+    CAPACITY: t(
+      "This group exceeds the tour’s passenger limit.",
+      "จำนวนผู้เดินทางเกินที่ทัวร์นี้รองรับ",
+    ),
     PRICE_PENDING: t("Ask our team for a quote.", "กรุณาสอบถามราคากับเจ้าหน้าที่"),
     QUOTE_EXPIRED: t(
       "Your quote has expired. Check the price again before booking.",
@@ -107,8 +119,8 @@ function problemText(problem: Problem, lang: number) {
       "ยังตรวจผลไม่ได้ ให้ลองอีกครั้งด้วยข้อมูลเดิมเพื่อเรียกผลการจอง หรือตรวจสอบการจองของฉัน",
     ),
     PRICE_CHANGED: t(
-      "The fare or discount changed. Check the new price and confirm again.",
-      "เรทหรือส่วนลดเปลี่ยนไป โปรดเช็กราคาใหม่แล้วยืนยันอีกครั้ง",
+      "The fare or schedule changed. Check the trip details and price again.",
+      "ราคาหรือรอบเดินทางเปลี่ยนไป โปรดตรวจสอบข้อมูลและเช็กราคาอีกครั้ง",
     ),
     CHAT_OFF: t(
       "Chat is temporarily closed. You can still explore and book private cars.",
@@ -131,29 +143,34 @@ export default function Passenger({
   initialPanel,
   initialDate,
   initialSlot,
-  minDate,
+  initialNow,
 }: Props) {
   const [lang, setLang] = useState(initialLang);
   const [config, setConfig] = useState(initialConfig);
-  const [choice, setChoice] = useState<Choice>({
+  const [usd, setUsd] = useState(false);
+  const usdRate = usd ? config.usdRate : undefined;
+  const [hotelAddress, setHotelAddress] = useState("");
+  const [now, setNow] = useState(() => new Date(initialNow));
+  const [selection, setChoice] = useState<Choice>({
     trip: initialTrip,
     date: initialDate,
     count: 2,
     children: 0,
     extra: false,
-    shared: false,
     slot: initialSlot,
   });
   const [panel, setPanel] = useState<Panel>(
-    initialPanel === "list"
-      ? "list"
+    initialPanel === "list" ||
+      initialPanel === "notifications" ||
+      initialPanel === "reviews"
+      ? initialPanel
       : ["detail", "booking"].includes(initialPanel)
         ? "detail"
         : "",
   );
   const [rows, setRows] = useState<Booking[] | null>(null);
   const [guestReady, setGuestReady] = useState(false);
-  const listRequest = useRef<Promise<boolean> | null>(null);
+  const listRequest = useRef<Promise<Booking[] | null> | null>(null);
   const [receipt, setReceipt] = useState<Booking | null>(null);
   const [chat, setChat] = useState(initialPanel === "chat");
   const [unread, setUnread] = useState(false);
@@ -169,23 +186,51 @@ export default function Passenger({
   const sending = useRef(false);
   const content = useRef<HTMLDivElement>(null);
   const t = tr(lang);
-  const tour = config.tours[choice.trip];
-  const privateOk = choice.count <= 4 && !choice.shared;
+  const pickups = (config.pickups ?? defaultPickups).filter((p) => p.active);
+  const tour = config.tours[selection.trip];
+  const airport = tour?.kind === "airport";
+  const pickupId = airport
+    ? "hotel"
+    : (selection.pickupId ?? quote?.pickupId ?? pickups[0]?.id);
+  const pickupItem = pickups.find((p) => p.id === pickupId);
+  const pickupAvailable = !!pickupItem;
+  const choice: Choice = {
+    ...selection,
+    days: airport
+      ? 1
+      : Math.max(tour?.minDays ?? 1, Math.min(selection.days ?? 1, 7)),
+    planId: tour?.plans?.some((plan) => plan.id === selection.planId)
+      ? selection.planId
+      : undefined,
+    pickupId,
+    extra: pickupItem?.extra ?? false,
+  };
+  const { minDate, slot: firstSlot } = firstDeparture(now, tour);
+  const openForBookings = tour?.active && !tour.archived;
+  const privateOk = choice.count <= (tour?.maxPassengers ?? 4);
   const showChat = () => setChat(true);
   // The first list response establishes the guest cookie. Deep links and a
   // fast first click must share that request, including in React Strict Mode.
-  const loadRows = useCallback(() => {
+  const loadRows = useCallback((expectedRefs?: string[]) => {
     if (listRequest.current) return listRequest.current;
     const pending = request<{ rows?: Booking[] }>("list")
       .then((result) => {
         if (!result.rows) throw Error();
-        setRows(result.rows);
+        // If access changed again while refreshing, wait for an explicit
+        // My trips lookup instead of polling between two different sessions.
+        const visibleRows =
+          expectedRefs &&
+          (result.rows.length !== expectedRefs.length ||
+            result.rows.some((r) => !expectedRefs.includes(r.ref)))
+            ? []
+            : result.rows;
+        setRows(visibleRows);
         setGuestReady(true);
-        return true;
+        return visibleRows;
       })
       .catch(() => {
         setProblem({ error: "OFFLINE" });
-        return false;
+        return null;
       })
       .finally(() => {
         listRequest.current = null;
@@ -193,6 +238,30 @@ export default function Passenger({
     listRequest.current = pending;
     return pending;
   }, []);
+  const refs = rows?.map((row) => row.ref) ?? [];
+  const inbox = useBookingNotices(lang, refs, (currentRefs) => {
+    setRows(null);
+    setReceipt(null);
+    setGuestReady(false);
+    const lostAccess = refs.some((ref) => !currentRefs.includes(ref));
+    if (lostAccess) {
+      generation.current++;
+      setHotelAddress("");
+      setContact(blankContact(lang));
+      setQuote(null);
+      setRetry(null);
+      setKey("");
+      setBusy(false);
+    }
+    setPanel((previous) =>
+      previous === "done" || (lostAccess && previous === "review")
+        ? "list"
+        : previous,
+    );
+    void loadRows(currentRefs);
+  });
+  const hasBookings = guestReady && refs.length > 0;
+  const inboxOpen = hasBookings && panel === "notifications";
 
   useEffect(() => {
     document.documentElement.lang = lang ? "th" : "en";
@@ -214,14 +283,24 @@ export default function Passenger({
     let active = true;
     async function refresh() {
       if (document.hidden) return;
+      const currentTime = new Date();
+      setNow((old) =>
+        Math.floor(+old / 60000) === Math.floor(+currentTime / 60000)
+          ? old
+          : currentTime,
+      );
       try {
         const response = await fetch("/api/public", { cache: "no-store" });
         if (!response.ok) return;
         const current: Config = await response.json();
-        if (active)
+        if (active && !current.offline)
           setConfig((previous) =>
             current.version === previous.version &&
             current.offline === previous.offline &&
+            current.emailLive === previous.emailLive &&
+            current.emailUnavailable === previous.emailUnavailable &&
+            current.usdRate === previous.usdRate &&
+            current.usdDate === previous.usdDate &&
             current.discountEnabled === previous.discountEnabled
               ? previous
               : current,
@@ -271,9 +350,23 @@ export default function Passenger({
     setRows(null);
     void loadRows();
   }
+  async function showBooking(ref: string) {
+    open("list");
+    setRows(null);
+    const refreshed = await loadRows();
+    const row = refreshed && refreshed.find((r) => r.ref === ref);
+    if (row) {
+      setReceipt(row);
+      setPanel((previous) => (previous === "list" ? "done" : previous));
+    }
+  }
   function update(change: Partial<Choice>) {
     generation.current++;
-    setChoice((old) => ({ ...old, ...change }));
+    setChoice((old) => ({
+      ...old,
+      pickupId: old.pickupId ?? pickupId,
+      ...change,
+    }));
     setQuote(null);
     setKey("");
     setRetry(null);
@@ -303,6 +396,17 @@ export default function Passenger({
     open("review");
   }
   async function checkPrice(selected: Choice, advance = false) {
+    const selectedPickup = pickups.find((p) => p.id === selected.pickupId);
+    const hotel = selected.pickupId === "hotel";
+    if (!selectedPickup) return;
+    if (
+      hotel &&
+      (hotelAddress.trim().length < 3 || hotelAddress.trim().length > 200)
+    ) {
+      setProblem({ error: "PICKUP_ADDRESS" });
+      content.current?.querySelector<HTMLElement>("#tt-hotel-address")?.focus();
+      return;
+    }
     if (!selected.date) {
       setProblem({ error: "DATE" });
       content.current?.querySelector<HTMLElement>(".tt-date")?.focus();
@@ -317,7 +421,9 @@ export default function Passenger({
       if (generation.current !== token) return;
       const answer = await request<Availability & Quote>("quote", {
         ...selected,
-        service: selected.shared ? "shared" : "private",
+        pickupAddress: hotel ? hotelAddress.trim() : undefined,
+        extra: selectedPickup?.extra ?? false,
+        service: "private",
       });
       if (generation.current !== token) return;
       if (!answer.available || !answer.quoteId) {
@@ -327,7 +433,14 @@ export default function Passenger({
         });
         return;
       }
-      setQuote(answer);
+      setQuote(
+        hotel
+          ? {
+              ...answer,
+              pickupAddress: answer.pickupAddress ?? hotelAddress.trim(),
+            }
+          : answer,
+      );
       setKey(crypto.randomUUID());
       setRetry(null);
       if (advance) beginReview();
@@ -344,7 +457,8 @@ export default function Passenger({
     }
   }
   async function book() {
-    if (!quote || sending.current) return;
+    if (!quote || sending.current || (!pickupAvailable && !retry)) return;
+    const token = generation.current;
     sending.current = true;
     setBusy(true);
     setProblem(null);
@@ -354,6 +468,7 @@ export default function Passenger({
         "book",
         payload,
       );
+      if (generation.current !== token) return;
       if (result.row?.ref && result.row.status === "CONFIRMED") {
         setReceipt(result.row);
         setRows((old) => [
@@ -363,6 +478,7 @@ export default function Passenger({
         setRetry(null);
         setQuote(null);
         setContact(blankContact(lang));
+        setHotelAddress("");
         setPanel("done");
       } else if (result.error === "OFFLINE" || !result.error) {
         setRetry(payload);
@@ -387,6 +503,7 @@ export default function Passenger({
         }
       }
     } catch {
+      if (generation.current !== token) return;
       setRetry(payload);
       setProblem({ error: "UNCERTAIN" });
     } finally {
@@ -402,9 +519,24 @@ export default function Passenger({
     <SiteTheme lang={lang}>
       <div className="tt" id="top" lang={lang ? "th" : "en"}>
         <Explore
-          {...{ config, lang, choice, minDate, initialPanel, update }}
-          choose={(trip) => {
-            update({ trip });
+          {...{
+            config,
+            lang,
+            choice,
+            now,
+            initialPanel,
+            update,
+            usdRate,
+            setUsd,
+          }}
+          choose={(trip, slot) => {
+            update({
+              trip,
+              slot,
+              days: undefined,
+              planId: undefined,
+              pickupId: selection.pickupId,
+            });
             open("detail");
           }}
         >
@@ -439,18 +571,26 @@ export default function Passenger({
                     <Ticket size={19} />
                     <span>{tripsLabel}</span>
                   </button>
+                  <button
+                    className="tt-plain tt-reviews-nav"
+                    onClick={() => open("reviews")}
+                    aria-label={t("Reviews", "รีวิว")}
+                  >
+                    <Star size={18} />
+                    <span>{t("Reviews", "รีวิว")}</span>
+                  </button>
                 </nav>
                 <div className="tt-tools">
-                  {guestReady ? (
-                    <Inbox lang={lang} onTrips={list} onChat={showChat} />
-                  ) : (
-                    <IconButton
-                      color="inherit"
-                      aria-label={t("Load notifications", "โหลดการแจ้งเตือน")}
-                      onClick={() => void loadRows()}
-                    >
-                      <Bell size={20} />
-                    </IconButton>
+                  {hasBookings && (
+                    <Inbox
+                      {...inbox}
+                      lang={lang}
+                      open={inboxOpen}
+                      onOpen={() => open("notifications")}
+                      onClose={() => open("")}
+                      onBooking={showBooking}
+                      onChat={showChat}
+                    />
                   )}
                   {language}
                 </div>
@@ -472,9 +612,9 @@ export default function Passenger({
         )}
       </div>
       <Dialog
-        open={!!panel}
+        open={!!panel && !inboxOpen}
         fullWidth
-        maxWidth={panel === "detail" ? "md" : "sm"}
+        maxWidth={panel === "detail" || panel === "reviews" ? "md" : "sm"}
         onClose={() => {
           if (!busy) open("");
         }}
@@ -495,7 +635,13 @@ export default function Passenger({
               </IconButton>
             )}
             <b id="tt-dialog-title">
-              TimeTourBKK <span>· {t("Sample itinerary", "โปรแกรมตัวอย่าง")}</span>
+              TimeTourBKK{" "}
+              <span>
+                ·{" "}
+                {panel === "reviews"
+                  ? t("Reviews", "รีวิว")
+                  : t("Private car", "รถเหมา")}
+              </span>
             </b>
           </div>
           <div>
@@ -510,10 +656,27 @@ export default function Passenger({
           </div>
         </div>
         <DialogContent ref={content} className="tt-content">
+          {panel === "reviews" && (
+            <Reviews lang={lang} bookings={rows ?? []} tours={config.tours} />
+          )}
           {panel === "detail" &&
-            (tour.active ? (
+            (openForBookings ? (
               <Detail
-                {...{ lang, choice, config, minDate, update, quote }}
+                {...{
+                  lang,
+                  choice,
+                  config,
+                  minDate,
+                  firstSlot,
+                  update,
+                  quote,
+                  usdRate,
+                  hotelAddress,
+                }}
+                onAddress={(address) => {
+                  setHotelAddress(address);
+                  update({});
+                }}
                 onChat={showChat}
               />
             ) : (
@@ -525,22 +688,46 @@ export default function Passenger({
               </Alert>
             ))}
           {panel === "review" && quote && (
-            <Checkout
-              {...{ lang, tour, choice, quote, contact, setContact }}
-              busy={busy || !!retry}
-              submit={book}
-            />
+            <>
+              {!pickupAvailable && !retry && (
+                <Alert
+                  severity="warning"
+                  action={
+                    <Button onClick={() => open("detail")}>
+                      {t("Change pickup", "เปลี่ยนจุดรับ")}
+                    </Button>
+                  }
+                >
+                  {t(
+                    "This pickup point is no longer available.",
+                    "จุดรับนี้ปิดให้บริการแล้ว",
+                  )}
+                </Alert>
+              )}
+              <Checkout
+                {...{ lang, tour, choice, quote, contact, setContact, usdRate }}
+                emailLive={config.emailLive}
+                pickups={config.pickups}
+                busy={busy || !!retry}
+                submit={book}
+              />
+            </>
           )}
           {panel === "done" && receipt && (
             <Receipt
               row={receipt}
+              config={config}
+              usdRate={usdRate}
+              latest={inbox.feed?.items.find((n) => n.ref === receipt.ref)}
+              pickups={config.pickups}
               tour={config.tours[receipt.trip]}
               lang={lang}
               onChat={config.chat ? showChat : undefined}
               onUpdate={setReceipt}
             />
           )}
-          {panel === "list" && (
+          {(panel === "list" ||
+            (panel === "notifications" && !hasBookings)) && (
             <>
               <h2>{tripsLabel}</h2>
               {!rows && !problem && (
@@ -549,8 +736,8 @@ export default function Passenger({
               {rows?.length === 0 && (
                 <p>
                   {t(
-                    "No bookings on this device. Open Notifications to recover a booking with your email.",
-                    "ยังไม่มีการจองบนเครื่องนี้ เปิดการแจ้งเตือนเพื่อยืนยันการจองเดิมด้วยอีเมล",
+                    "No bookings on this device. Use your booking reference and email below to retrieve one.",
+                    "ยังไม่มีการจองบนเครื่องนี้ ค้นหาการจองเดิมด้วยเลขจองและอีเมลด้านล่าง",
                   )}
                 </p>
               )}
@@ -569,8 +756,8 @@ export default function Passenger({
                         config.tours[row.trip]?.name[lang]}
                     </strong>
                     <span>
-                      {calendarDate(row.date, lang)} · {row.meetTime} ·{" "}
-                      {money(row.total, lang)}
+                      {travelDates(row.date, row.days ?? 1, lang)} ·{" "}
+                      {row.meetTime} · {money(row.total, lang)}
                     </span>
                     <small>
                       {row.ref} ·{" "}
@@ -582,6 +769,15 @@ export default function Passenger({
                   <ArrowRight size={19} />
                 </button>
               ))}
+              {rows && (
+                <BookingHelp
+                  lang={lang}
+                  refs={refs}
+                  emailLive={config.emailLive}
+                  emailUnavailable={config.emailUnavailable}
+                  onTrips={list}
+                />
+              )}
               {problem && (
                 <Button onClick={list}>{t("Retry", "ลองใหม่")}</Button>
               )}
@@ -609,7 +805,7 @@ export default function Passenger({
             </Alert>
           )}
         </DialogContent>
-        {panel === "detail" && tour.active && (
+        {panel === "detail" && openForBookings && (
           <div className="tt-bar tt-noprint">
             <div>
               {quote ? (
@@ -642,21 +838,19 @@ export default function Passenger({
                 </>
               )}
             </div>
-            {choice.shared || !privateOk ? (
+            {!privateOk ? (
               <Button
                 variant="contained"
                 disabled={!config.chat}
                 onClick={showChat}
               >
                 {config.chat
-                  ? choice.shared
-                    ? t("Ask for a quote", "สอบถามราคา")
-                    : t("Contact team", "ติดต่อเจ้าหน้าที่")
+                  ? t("Contact team", "ติดต่อเจ้าหน้าที่")
                   : t("Chat closed", "แชตปิดอยู่")}
               </Button>
             ) : (
               <Button
-                disabled={busy}
+                disabled={busy || !pickupAvailable}
                 variant="contained"
                 size="large"
                 endIcon={<ArrowRight size={18} />}
@@ -682,7 +876,7 @@ export default function Passenger({
             <Button
               variant="contained"
               size="large"
-              disabled={busy}
+              disabled={busy || (!pickupAvailable && !retry)}
               form="tt-checkout"
               type="submit"
             >
@@ -700,6 +894,7 @@ export default function Passenger({
           {...choice}
           date={choice.date || minDate}
           tours={config.tours}
+          pickups={config.pickups}
           lang={lang}
           open={chat}
           bookingKey={key || undefined}
@@ -708,10 +903,38 @@ export default function Passenger({
           onClose={() => setChat(false)}
           onSelect={(next, step) => {
             setChat(false);
-            update(next);
+            const fromChat = next.pickupId
+              ? pickups.find((item) => item.id === next.pickupId)
+              : pickupItem?.extra === next.extra
+                ? pickupItem
+                : pickups.find((item) => item.extra === next.extra);
+            const selected = config.tours[next.trip];
+            const hotel =
+              selected?.kind === "airport" || next.pickupId === "hotel";
+            const nextChoice: Choice = {
+              trip: next.trip,
+              count: next.count,
+              children: next.children,
+              slot: next.slot,
+              date: next.date,
+              days: next.days ?? selected?.minDays ?? 1,
+              planId: next.planId,
+              pickupId: hotel
+                ? "hotel"
+                : (fromChat?.id ?? next.pickupId ?? pickups[0]?.id),
+              extra: hotel ? false : (fromChat?.extra ?? false),
+            };
+            update(nextChoice);
             open("detail");
-            if (step === "booking" && !next.shared && next.count <= 4)
-              void checkPrice(next, true);
+            if (
+              step === "booking" &&
+              fromChat &&
+              !hotel &&
+              selected?.active &&
+              !selected.archived &&
+              next.count <= (selected.maxPassengers ?? 4)
+            )
+              void checkPrice(nextChoice, true);
           }}
         />
       )}

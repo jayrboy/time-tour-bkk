@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { Map as LMap, Marker } from "leaflet";
+import type { Pickup } from "../master-data";
 import { Button, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import { ExternalLink, List, Map as MapIcon } from "lucide-react";
 import {
@@ -7,6 +8,7 @@ import {
   mapURL,
   tr,
   type Choice,
+  type Quote,
   type Stop,
   type Tour,
 } from "./model";
@@ -75,13 +77,11 @@ function RouteMap({
             const popup = document.createElement("div");
             const title = document.createElement("strong");
             title.textContent = i + 1 + ". " + stop.name;
-            popup.append(
-              title,
-              document.createElement("br"),
-              stop.time,
-              document.createElement("br"),
-              stop.description,
-            );
+            popup.append(title);
+            if (stop.time)
+              popup.append(document.createElement("br"), stop.time);
+            if (stop.description)
+              popup.append(document.createElement("br"), stop.description);
             const marker = L.marker(stop.point, {
               title: stop.name,
               keyboard: true,
@@ -89,7 +89,10 @@ function RouteMap({
                 className: "tt-pin",
                 html: String(i + 1),
                 iconSize: [27, 27],
-                iconAnchor: [i === 0 ? 27 : i === 5 ? 0 : 13, 23],
+                iconAnchor: [
+                  i === 0 ? 27 : i === stops.length - 1 ? 0 : 13,
+                  23,
+                ],
               }),
             })
               .addTo(map)
@@ -153,7 +156,8 @@ function RouteMap({
       {selected >= 0 && (
         <p>
           <b>
-            {selected + 1}. {focus.name} · {focus.time}
+            {selected + 1}. {focus.name}
+            {focus.time && " · " + focus.time}
           </b>
           <br />
           {focus.description}
@@ -167,19 +171,31 @@ export default function Itinerary({
   lang,
   choice,
   tour,
+  pickupItem,
+  quote,
 }: {
   lang: number;
   choice: Choice;
   tour: Tour;
+  pickupItem?: Pickup;
+  quote: Quote | null;
 }) {
   const t = tr(lang);
-  const { trip, extra, slot } = choice;
+  const { extra, slot, planId, pickupId } = choice;
   const stops = useMemo(
-    () => itinerary(tour, trip, extra, slot, lang),
-    [tour, trip, extra, slot, lang],
+    () =>
+      itinerary(
+        tour,
+        { extra, slot, planId, pickupId },
+        lang,
+        pickupItem,
+        quote ?? undefined,
+      ),
+    [tour, extra, slot, planId, pickupId, lang, pickupItem, quote],
   );
   const [selected, setSelected] = useState(-1);
   const [mode, setMode] = useState("list");
+  if (!stops.length) return null;
   return (
     <section className="tt-itinerary">
       <div className="tt-row">
@@ -218,9 +234,9 @@ export default function Itinerary({
               >
                 <span>{i + 1}</span>
                 <div>
-                  <time>{stop.time}</time>
+                  {stop.time && <time>{stop.time}</time>}
                   <strong>{stop.name}</strong>
-                  <p>{stop.description}</p>
+                  {stop.description && <p>{stop.description}</p>}
                 </div>
               </button>
             </li>
@@ -229,7 +245,7 @@ export default function Itinerary({
         <RouteMap
           stops={stops}
           lang={lang}
-          selected={selected}
+          selected={selected < stops.length ? selected : -1}
           onSelect={setSelected}
         />
       </div>

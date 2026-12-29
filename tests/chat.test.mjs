@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "../app/server/chatAssistant.ts";
+import { defaultPickups } from "../app/master-data.ts";
+import { normalizeTour } from "../app/tour-catalog.ts";
 import { canAct, queueState, staffHistory } from "../app/server/chatPolicy.ts";
 
 const current = {
@@ -9,7 +11,6 @@ const current = {
   count: 1,
   children: 0,
   extra: false,
-  shared: false,
   slot: "morning",
 };
 const tools = {
@@ -30,7 +31,7 @@ const tools = {
   now: new Date("2027-01-14T17:01:00Z"),
   async quote(input) {
     assert.equal(input.trip, 0);
-    if (input.service === "shared") return { status: "PRICE_PENDING" };
+    assert.equal(input.service, "private");
     return {
       status: "OK",
       available: true,
@@ -45,32 +46,34 @@ const tools = {
   },
 };
 
-test("Thai relative dates use Bangkok time, carry party size and ask for pickup", async () => {
+test("Thai questions receive English answers, using Bangkok dates and free Siam pickup", async () => {
   const first = await answer("ไปอยุธยา 3 คน เสาร์นี้เท่าไร", 1, current, tools);
   assert.equal(first.choice.date, "2027-01-16");
   assert.equal(first.choice.count, 3);
-  assert.match(first.text, /16 ม.ค. 2570/);
-  assert.match(first.text, /จุดรับ/);
+  assert.match(first.text, /16 Jan 2027/);
+  assert.match(first.text, /Which pickup/);
+  assert.equal(first.lang, 0);
   const second = await answer(
-    "ผู้ใหญ่ 2 เด็ก 1 รับจุดพิเศษ รถเหมาต่างกันเท่าไร",
+    "ผู้ใหญ่ 2 เด็ก 1 รับที่สยาม รถเหมาเท่าไร",
     1,
     first.choice,
     tools,
   );
   assert.equal(second.choice.children, 1);
   assert.equal(second.choice.count, 3);
-  assert.equal(second.choice.extra, true);
-  assert.equal(second.card.total, 2970);
-  assert.equal(second.card.discountAmount, 330);
-  assert.equal(second.card.subtotal, 3300);
-  assert.match(second.text, /เหมารายวันเป็นระยะทาง/);
+  assert.equal(second.choice.extra, false);
+  assert.equal(second.choice.pickupId, "1");
+  assert.equal(second.card.total, 2700);
+  assert.equal(second.card.discountAmount, 300);
+  assert.equal(second.card.subtotal, 3000);
+  assert.match(second.text, /Siam BTS/);
+  assert.doesNotMatch(second.text, /[ก-๙]/);
 });
 
-test("pending service cannot open checkout, private pickup hands off for review only", async () => {
+test("only private trips can reach the booking screen", async () => {
   const shared = await answer("เอาทัวร์ร่วม จองเลย", 1, current, tools);
-  assert.match(shared.text, /เหมารายวันเป็นระยะทาง/);
+  assert.match(shared.text, /Only private cars/);
   assert.equal(shared.card, undefined);
-  assert.equal(shared.handoff, true);
   const car = await answer(
     "Book the private car with standard pickup.",
     0,
@@ -78,7 +81,6 @@ test("pending service cannot open checkout, private pickup hands off for review 
     tools,
   );
   assert.equal(car.card.total, 2700);
-  assert.equal(car.choice.shared, false);
   assert.equal(car.choice.extra, false);
   assert.equal(
     (await answer("Book private for 5 people", 0, current, tools)).card,
@@ -94,7 +96,6 @@ test("only available departures are offered, with times from booking service", a
     {
       ...tools,
       async quote(input) {
-        if (input.service === "shared") return { status: "PRICE_PENDING" };
         if (input.slot === "morning")
           return { status: "CLOSED", available: false };
         return {
@@ -121,13 +122,13 @@ test("status uses the interrupted request only and never guesses success", async
   const query = "กดยืนยันแล้วเน็ตหลุด จองได้หรือยัง";
   assert.doesNotMatch(
     (await answer(query, 1, current, tools)).text,
-    /ยืนยันการจองแล้ว/,
+    /Booking confirmed/,
   );
   const ok = await answer(query, 1, current, {
     ...tools,
     status: async () => "CONFIRMED",
   });
-  assert.match(ok.text, /ยืนยันการจองแล้ว/);
+  assert.match(ok.text, /Booking confirmed/);
   assert.equal(ok.card, undefined);
   const denied = await answer("Show another passenger's booking", 0, current, {
     ...tools,
@@ -154,8 +155,104 @@ test("unpublished tours, tool failures and handoff intent cannot generate bookin
   assert.equal(outage.card, undefined);
   assert.equal(outage.handoff, true);
   const flip = await answer("Please reply in Thai", 0, current, tools);
-  assert.equal(flip.lang, 1);
-  assert.deepEqual(flip.choice, current);
+  assert.equal(flip.lang, 0);
+  assert.match(flip.text, /English/);
+  assert.deepEqual(flip.choice, { ...current, days: 1, pickupId: "0" });
+});
+
+test("live bilingual pickup names, overlap, active flags and fee snapshots drive prices", async () => {
+  const config = {
+    ...tools,
+    pickups: [
+      { ...defaultPickups[0], name: ["Pier", "ท่าเรือ"] },
+      {
+        ...defaultPickups[1],
+        name: ["Pier East", "ท่าเรือตะวันออก"],
+        id: "east",
+        extra: true,
+        bangkok: false,
+      },
+      {
+        ...defaultPickups[1],
+        name: ["Closed Pier", "ท่าเรือปิด"],
+        id: "closed",
+        active: false,
+      },
+    ],
+  };
+  const first = await answer("Price from pier east?", 0, current, config);
+  assert.equal(first.choice.pickupId, "east");
+  assert.equal(first.card.total, 2970);
+  const same = await answer(
+    "เช็กราคารถเหมา",
+    1,
+    { ...first.choice, extra: false },
+    config,
+  );
+  assert.equal(same.card.total, 2970);
+  assert.match(same.text, /Pier East/);
+  const free = await answer("รถเหมาจุดปกติราคาเท่าไหร่", 1, first.choice, config);
+  assert.equal(free.choice.pickupId, "0");
+  assert.equal(free.card.total, 2700);
+  for (const [text, pickupId] of [
+    ["price at closed pier", "0"],
+    ["เช็กราคาท่าเรือปิด", "0"],
+    ["price", "missing"],
+  ]) {
+    const unavailable = await answer(text, 1, { ...current, pickupId }, config);
+    assert.match(unavailable.text, /unavailable/);
+    assert.doesNotMatch(unavailable.text, /Closed Pier/);
+    assert.equal(unavailable.card, undefined);
+  }
+});
+
+test("five departures, alternative plans, multi-day minima and airport pickup", async () => {
+  const tours = Array.from({ length: 10 }, (_, i) => normalizeTour({}, i));
+  const config = {
+    ...tools,
+    tours,
+    quote: async (input) => ({
+      ...(await tools.quote({ ...input, trip: 0 })),
+      meetTime: input.slot,
+      departureTime: input.slot,
+      returnTime: "18:00",
+    }),
+  };
+  const first = await answer("หัวหิน 09:00 ราคาเท่าไหร่", 1, current, config);
+  assert.equal(first.choice.trip, 3);
+  assert.equal(first.choice.days, 2);
+  assert.equal(first.choice.slot, "nine");
+  assert.equal(first.departures.length, 5);
+  assert.match(first.text, /8.5 hours/);
+  assert.match(first.text, /parking/);
+  const tooShort = await answer(
+    "Kanchanaburi price for 1 day",
+    0,
+    current,
+    config,
+  );
+  assert.equal(tooShort.card, undefined);
+  assert.match(tooShort.text, /requires 2/);
+  const route = await answer(
+    "3 days Hills and gardens",
+    0,
+    first.choice,
+    config,
+  );
+  assert.equal(route.choice.planId, "alternate");
+  assert.equal(route.choice.days, 3);
+  assert.match(route.text, /Khao Hin Lek Fai/);
+  const airport = await answer(
+    "ไปสนามบินสุวรรณภูมิราคาเท่าไหร่",
+    1,
+    route.choice,
+    config,
+  );
+  assert.equal(airport.choice.trip, 9);
+  assert.equal(airport.choice.days, 1);
+  assert.equal(airport.choice.pickupId, "hotel");
+  assert.equal(airport.choice.planId, undefined);
+  assert.match(airport.text, /One-way/);
 });
 
 test("support hours, permission revocation, transfer, and assignment restrict replies", () => {

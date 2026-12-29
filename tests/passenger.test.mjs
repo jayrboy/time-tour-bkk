@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   calendarDate,
   money,
+  quotedMoney,
+  travelDates,
   preview,
   rowTimes,
   validDay,
@@ -11,6 +13,7 @@ import {
   availabilityKey,
   firstDeparture,
 } from "../app/passenger/model.ts";
+import { normalizeTour, tourSlots } from "../app/tour-catalog.ts";
 
 test("the first available departure follows Bangkok cutoffs even across UTC midnight", () => {
   const check = (time) =>
@@ -51,25 +54,80 @@ test("a private vehicle preview includes the pickup before applying the discount
   );
 });
 
-test("both pickup points and all six stops use the selected departure", () => {
-  const tour = { stops: [["First"], ["Second"], ["Third"]] };
-  const morning = itinerary(tour, 0, false, "morning", 0);
-  const late = itinerary(tour, 0, true, "late", 1);
-  assert.equal(morning.length, 6);
-  assert.equal(morning[3].time, "12:15–13:30");
+test("both pickup points and all route stops use the selected legacy departure", () => {
+  const tour = normalizeTour(
+    { departures: ["07:30", "08:30"], durationMinutes: 660 },
+    0,
+  );
+  const morning = itinerary(tour, { extra: false, slot: "morning" }, 0);
+  const late = itinerary(tour, { extra: true, slot: "late" }, 1);
+  assert.equal(morning.length, tour.stops.length + 2);
   assert.equal(morning[0].time, "07:00–07:30");
   assert.equal(late[0].time, "08:00–08:30");
-  assert.deepEqual(morning[0].point, morning[5].point);
+  assert.deepEqual(morning[0].point, morning.at(-1).point);
   assert.notDeepEqual(morning[0].point, late[0].point);
-  assert.equal(late[5].time, "19:00");
+  assert.equal(late.at(-1).time, "19:00");
   assert.equal(rowTimes("late").returnTime, "19:00");
 });
 
-test("availability results are keyed by passenger, departure, service and date, independently of locale", () => {
+test("five morning slots cover 8.5 hours including pickup and return", () => {
+  const tour = normalizeTour({}, 0);
+  const times = tourSlots(tour).map((slot) => rowTimes(slot, tour));
+  assert.deepEqual(
+    times.map((t) => t.meetTime),
+    ["07:30", "08:00", "08:30", "09:00", "09:30"],
+  );
+  assert.deepEqual(
+    times.map((t) => t.returnTime),
+    ["16:00", "16:30", "17:00", "17:30", "18:00"],
+  );
+  assert.ok(times.every((t) => t.meetTime === t.departureTime));
+  const next = (time) =>
+    firstDeparture(new Date("2027-01-15T" + time + ":00+07:00"), tour);
+  assert.equal(next("07:15").slot, "eight");
+  assert.equal(next("08:45").slot, "last");
+  assert.equal(next("09:15").minDate, "2027-01-16");
+});
+test("alternate routes use their own points and exclude private hotel addresses", () => {
+  const tour = normalizeTour({}, 0);
+  const plan = tour.plans[0];
+  const stops = itinerary(
+    tour,
+    { extra: false, slot: "nine", planId: plan.id, pickupId: "hotel" },
+    1,
+  );
+  assert.deepEqual(
+    stops.map((s) => s.name),
+    plan.stops.map((s) => s[1]),
+  );
+  assert.deepEqual(
+    stops.map((s) => s.point),
+    plan.points,
+  );
+  const airport = normalizeTour({}, 9);
+  assert.equal(
+    itinerary(airport, { extra: false, slot: "last" }, 1).length,
+    airport.stops.length,
+  );
+});
+test("charters use the minimum days, a single pickup fee and provincial discounts only", () => {
+  for (const id of [3, 6]) {
+    const tour = normalizeTour({}, id);
+    assert.equal(tour.minDays, 2);
+    assert.equal(preview(settings, true, tour).total, 5670);
+    assert.equal(preview(settings, true, tour, 3).total, 8370);
+  }
+  assert.equal(preview(settings, false, normalizeTour({}, 1)).total, 1500);
+  assert.equal(preview(settings, false, normalizeTour({}, 9)).total, 700);
+  assert.equal(quotedMoney(700, 1, 35), "≈ USD 20.00");
+  assert.equal(quotedMoney(700, 0, 0), "THB 700");
+  assert.equal(travelDates("2028-02-28", 3, 0), "28 Feb 2028 – 1 Mar 2028");
+});
+
+test("availability results are keyed by passenger, departure and date, independently of locale", () => {
   const original = {
     date: "2027-01-15",
     count: 3,
-    shared: false,
     slot: "morning",
     lang: 0,
   };
@@ -78,7 +136,6 @@ test("availability results are keyed by passenger, departure, service and date, 
   for (const update of [
     { date: "2027-01-20" },
     { count: 4 },
-    { shared: true },
     { slot: "late" },
   ]) {
     assert.notEqual(key, availabilityKey({ ...original, ...update }));

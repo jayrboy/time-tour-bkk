@@ -1,12 +1,17 @@
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import Image from "next/image";
 import { Alert, Autocomplete, Button, TextField } from "@mui/material";
 import {
   ArrowRight,
   ArrowUpRight,
-  BusFront,
+  Banknote,
   CalendarDays,
-  CarFront,
   ChevronDown,
   CircleDot,
   Clock3,
@@ -16,12 +21,14 @@ import {
   Search,
   TicketPercent,
 } from "lucide-react";
-import { People, TravelDate } from "./Fields";
+import { People, TravelDate, ContactPhones } from "./Fields";
+import { defaultPickups, defaultProvinces } from "../master-data";
 import {
   availabilityKey,
   calendarDate,
-  locations,
-  money,
+  duration,
+  firstDeparture,
+  quotedMoney,
   photo,
   preview,
   request,
@@ -30,41 +37,104 @@ import {
   type Availability,
   type Config,
   type Choice,
+  type Slot,
 } from "./model";
 
 type ExploreProps = {
   lang: number;
   config: Config;
+  usdRate?: number;
+  setUsd: (enabled: boolean) => void;
   choice: Choice;
   update: (change: Partial<Choice>) => void;
-  minDate: string;
+  now: Date;
   initialPanel: string;
-  choose: (trip: number) => void;
+  choose: (trip: number, slot: Slot) => void;
   children: (show: (map: boolean) => void) => ReactNode;
 };
 export default function Explore({
   lang,
   config,
+  usdRate,
+  setUsd,
   choice,
   update,
-  minDate,
+  now,
   initialPanel,
   choose,
   children,
 }: ExploreProps) {
   const t = tr(lang);
-  const [dest, setDest] = useState(-1);
+  const [destination, setDest] = useState(-1);
   const [map, setMap] = useState(false);
-  const { date, count, shared, slot } = choice;
+  const { date, count } = choice;
   const [available, setAvailable] = useState<{
     key: string;
     rows: Availability[];
   } | null>(null);
-  const active = config.tours
-    .map((v, i) => (v.active ? i : -1))
-    .filter((i) => i >= 0);
-  const filtered = active.filter((i) => dest === -1 || i === dest);
-  const key = availabilityKey(choice) + ":" + config.version;
+  const { tours } = config;
+  const provinces = config.provinces ?? defaultProvinces;
+  const pickups = config.pickups ?? defaultPickups;
+  const pickupItem =
+    pickups.find((p) => p.active && p.id === choice.pickupId) ??
+    pickups.find((p) => p.active);
+  // Sort keys for display. Reservations and deep links always use the original index.
+  const active = useMemo(
+    () =>
+      tours
+        .map((tour, i) => (tour.active && !tour.archived ? i : -1))
+        .filter((i) => i >= 0)
+        .sort((a, b) => tours[a].order - tours[b].order),
+    [tours],
+  );
+  const groups = useMemo(() => {
+    const byProvince = new Map<string, number[]>();
+    for (const province of provinces) {
+      if (province.active) byProvince.set(province.id, []);
+    }
+    for (const i of active) {
+      const name = tours[i].place[0].trim().toLowerCase();
+      const key =
+        tours[i].provinceId ??
+        provinces.find(
+          (p) => p.active && p.name[0].trim().toLowerCase() === name,
+        )?.id ??
+        name;
+      if (tours[i].provinceId && !byProvince.has(key)) continue;
+      const group = byProvince.get(key);
+      if (group) group.push(i);
+      else byProvince.set(key, [i]);
+    }
+    return new Map(
+      [...byProvince.values()]
+        .filter((group) => group.length)
+        .map((group) => [group[0], group]),
+    );
+  }, [active, tours, provinces]);
+  const places = [...groups.keys()];
+  const dest = groups.has(destination) ? destination : -1;
+  const departures = useMemo(
+    () =>
+      (groups.get(dest) ?? active).map((i) => {
+        const first = firstDeparture(now, tours[i]);
+        return {
+          i,
+          minDate: first.minDate,
+          slot: date > first.minDate ? ("morning" as const) : first.slot,
+        };
+      }),
+    [groups, active, date, dest, tours, now],
+  );
+  const minDate =
+    departures.map((d) => d.minDate).sort()[0] ?? firstDeparture(now).minDate;
+  const key = [
+    availabilityKey(choice),
+    config.version,
+    pickupItem?.id,
+    pickupItem?.extra,
+    dest,
+    ...departures.map((d) => d.minDate + d.slot),
+  ].join(":");
   const show = (withMap: boolean) => {
     setMap(withMap);
     document.getElementById("tours")?.scrollIntoView({ behavior: "smooth" });
@@ -73,49 +143,92 @@ export default function Explore({
     if (initialPanel === "tours")
       document.getElementById("tours")?.scrollIntoView();
   }, [initialPanel]);
-  useEffect(() => {
-    if (shared || count > 4 || config.offline) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      const rows = await Promise.all(
-        config.tours.map(async (tour, trip) => {
+  // Different routes can have different same-day cutoffs. Only combine queries
+  // for the same date and slot, and always map results back to the permanent ID.
+  const checkAvailability = useEffectEvent(async (signal: AbortSignal) => {
+    if (!pickupItem) return;
+    const eligible = departures.filter(
+      ({ i }) => count <= (tours[i].maxPassengers ?? 4),
+    );
+    const batch = eligible.length > 1;
+    const requests = new Map<
+      string,
+      { date: string; slot: Slot; trips: number[] }
+    >();
+    for (const { i, minDate, slot } of eligible) {
+      const day = date || minDate;
+      const id = batch ? day + slot : String(i);
+      const group = requests.get(id);
+      if (group) group.trips.push(i);
+      else requests.set(id, { date: day, slot, trips: [i] });
+    }
+    await Promise.all(
+      [...requests.values()].map(async ({ date, slot, trips: ids }) => {
+        const fields = {
+          date,
+          slot,
+          count,
+          pickupId: pickupItem.id,
+          extra: pickupItem.extra,
+          service: "private",
+        };
+        for (let offset = 0; offset < ids.length; offset += 100) {
+          const trips = ids.slice(offset, offset + 100);
+          let results: Availability[] = [];
           try {
-            if (tour.active)
-              return await request<Availability>(
-                "availability",
-                {
-                  trip,
-                  date: date || minDate,
-                  count,
-                  extra: false,
-                  slot,
-                  service: "private",
-                },
-                controller.signal,
-              );
+            results = batch
+              ? (
+                  await request<{ rows: Availability[] }>(
+                    "availabilityBatch",
+                    { ...fields, trips },
+                    signal,
+                  )
+                ).rows
+              : [
+                  await request<Availability>(
+                    "availability",
+                    { ...fields, trip: trips[0] },
+                    signal,
+                  ),
+                ];
           } catch {
-            /* A failed availability lookup does not hide the route. */
+            // Keep the cards usable if a lookup fails.
           }
-          return { available: false, status: "OFFLINE", date: "" };
-        }),
-      );
-      if (!controller.signal.aborted) setAvailable({ rows, key });
+          if (signal.aborted) return;
+          setAvailable((previous) => {
+            const rows = previous?.key === key ? previous.rows.slice() : [];
+            trips.forEach((id, n) => {
+              rows[id] = results?.[n] ?? {
+                available: false,
+                status: "OFFLINE",
+                date,
+              };
+            });
+            return { rows, key };
+          });
+        }
+      }),
+    );
+  });
+  useEffect(() => {
+    if (count > 4 || config.offline) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void checkAvailability(controller.signal);
     }, 220);
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [key, date, count, slot, config.tours, config.offline, minDate, shared]);
-  const amount = preview(config, false);
-  const pricePending = t(
-    "Daily charter based on distance",
-    "เหมารายวันเป็นระยะทาง",
-  );
-  const exceeds = count > 4 && !shared;
+  }, [key, count, config.offline]);
+  const exceeds = count > 4;
+  const currency = (value: number) => quotedMoney(value, lang, usdRate);
   const place = (i: number) =>
-    i < 0 ? t("Anywhere", "ทุกจังหวัด") : config.tours[i].place[lang];
-  const options = [-1, ...active];
-  const discount = amount.discountPercent;
+    i < 0
+      ? t("Anywhere", "ทุกจังหวัด")
+      : (provinces.find((p) => p.id === tours[i].provinceId)?.name[lang] ??
+        tours[i].place[lang]);
+  const options = [-1, ...places];
   const label = t("Destination", "ปลายทาง");
   return (
     <>
@@ -125,7 +238,7 @@ export default function Explore({
         <div className="tt-width tt-intro">
           <div className="tt-kicker">
             <i />
-            {t("Day trips from Bangkok", "ทริปหนึ่งวันจากกรุงเทพฯ")}
+            {t("Private rides from Bangkok", "เที่ยวรถเหมาจากกรุงเทพฯ")}
           </div>
           <h1 id="tt-headline">
             {t("Thailand,", "เที่ยวไทย")}
@@ -134,8 +247,8 @@ export default function Explore({
           </h1>
           <p>
             {t(
-              "Choose your route. We’ll get you there and back.",
-              "เลือกเส้นทางที่ชอบ แล้วให้เราดูแลการเดินทางไปกลับ",
+              "Choose a route and your pickup point. We’ll do the driving.",
+              "เลือกเส้นทางและจุดรับ แล้วให้เราดูแลการเดินทาง",
             )}
           </p>
         </div>
@@ -175,7 +288,7 @@ export default function Explore({
                   [
                     place(i),
                     ...(config.tours[i]?.place || []),
-                    ...(config.tours[i]?.name || []),
+                    ...(groups.get(i) ?? []).flatMap((j) => tours[j].name),
                   ]
                     .join(" ")
                     .toLocaleLowerCase()
@@ -202,14 +315,16 @@ export default function Explore({
           <TravelDate {...{ choice, lang, update, minDate }} />
           <People {...{ choice, lang, update }} />
           <label className="tt-field">
-            {shared ? <BusFront size={21} /> : <CarFront size={21} />}
-            <span>{t("Service", "บริการ")}</span>
+            <Banknote size={21} />
+            <span>{t("Currency", "สกุลเงิน")}</span>
             <select
-              value={shared ? "shared" : "private"}
-              onChange={(e) => update({ shared: e.target.value === "shared" })}
+              value={usdRate ? "USD" : "THB"}
+              onChange={(e) => setUsd(e.target.value === "USD")}
             >
-              <option value="private">{t("Private car", "รถเหมาส่วนตัว")}</option>
-              <option value="shared">{t("Shared tour", "ทัวร์ร่วม")}</option>
+              <option value="THB">THB</option>
+              <option value="USD" disabled={!config.usdRate}>
+                USD
+              </option>
             </select>
           </label>
           <Button
@@ -230,8 +345,8 @@ export default function Explore({
                   : place(dest)}
               </h2>
               <p>
-                {filtered.length}{" "}
-                {t(filtered.length === 1 ? "tour" : "tours", "ทัวร์")} ·{" "}
+                {departures.length}{" "}
+                {t(departures.length === 1 ? "tour" : "tours", "ทัวร์")} ·{" "}
                 {t("From Bangkok", "จากกรุงเทพฯ")} · {count}{" "}
                 {t(count === 1 ? "traveller" : "travellers", "คน")}
               </p>
@@ -251,6 +366,15 @@ export default function Explore({
               </Button>
             </div>
           </div>
+          {usdRate && (
+            <p className="tt-note">
+              {t(
+                "USD estimates only. Prices are charged in Thai baht.",
+                "ราคา USD เป็นราคาโดยประมาณ ยอดชำระจริงเป็นเงินบาท",
+              )}{" "}
+              1 USD ≈ {usdRate} THB{config.usdDate && " · " + config.usdDate}
+            </p>
+          )}
           {config.offline && (
             <Alert severity="warning">
               {t(
@@ -262,12 +386,12 @@ export default function Explore({
           {exceeds && (
             <Alert severity="warning">
               {t(
-                "One car seats four. Reduce your group or select a shared tour to ask for a quote.",
-                "รถหนึ่งคันรองรับ 4 คน กรุณาลดจำนวนคนหรือเลือกทัวร์ร่วมเพื่อสอบถามราคา",
+                "One car seats up to four. For larger groups, please contact our team.",
+                "รถหนึ่งคันรองรับไม่เกิน 4 คน หากเดินทางเป็นกลุ่มใหญ่ กรุณาติดต่อเจ้าหน้าที่",
               )}
             </Alert>
           )}
-          {!filtered.length && (
+          {!departures.length && (
             <Alert severity="info">
               {t(
                 "No published tours for these filters.",
@@ -280,23 +404,38 @@ export default function Explore({
               <div className="tt-country">
                 <h3>{t("Thailand tour map", "แผนที่ทัวร์ประเทศไทย")}</h3>
                 <div className="tt-outline">
-                  {active.map((i) => {
-                    const [lat, lng] = locations[i][0];
+                  {places.map((i, n) => {
+                    const [lat, lng] = tours[i].points[0];
+                    if (lat < 5 || lat > 21 || lng < 95 || lng > 108.8)
+                      return null;
                     return (
                       <button
                         key={i}
                         aria-pressed={dest === i}
+                        aria-label={place(i)}
+                        title={place(i)}
                         onClick={() => setDest(i === dest ? -1 : i)}
-                        className={"tt-dest tt-dest-" + i}
+                        className="tt-dest"
                         style={{
                           left: (((lng - 95) * 20) / 276) * 100 + "%",
                           top: (((21 - lat) * 20) / 320) * 100 + "%",
                         }}
                       >
-                        <span>{place(i)}</span>
+                        {n + 1}
                       </button>
                     );
                   })}
+                </div>
+                <div className="tt-provinces">
+                  {places.map((i, n) => (
+                    <button
+                      key={i}
+                      aria-pressed={dest === i}
+                      onClick={() => setDest(i === dest ? -1 : i)}
+                    >
+                      {n + 1}. {place(i)}
+                    </button>
+                  ))}
                 </div>
                 <small>
                   {t(
@@ -315,8 +454,17 @@ export default function Explore({
               </div>
             )}
             <div className="tt-cards">
-              {filtered.map((i) => {
+              {departures.map(({ i, slot, minDate }) => {
                 const tour = config.tours[i];
+                const amount = preview(
+                  config,
+                  tour.kind === "airport" || choice.pickupId === "hotel"
+                    ? false
+                    : (pickupItem?.extra ?? false),
+                  tour,
+                );
+                const discount = amount.discountPercent;
+                const capacity = tour.maxPassengers ?? 4;
                 const row =
                   available?.key === key ? available.rows[i] : undefined;
                 const info =
@@ -334,19 +482,20 @@ export default function Explore({
                     <button
                       type="button"
                       className="tt-plain"
-                      onClick={() => choose(i)}
+                      onClick={() => choose(i, slot)}
                     >
                       <div className="tt-photo">
                         <Image
                           src={photo(tour)}
+                          unoptimized={tour.image.startsWith("/api/")}
                           fill
                           sizes="(max-width: 700px) 95vw, 33vw"
                           alt={tour.place[lang]}
                         />
                         <span className="tt-duration">
-                          <Clock3 size={14} /> 11 {t("hours", "ชม.")}
+                          <Clock3 size={14} /> {duration(tour, lang)}
                         </span>
-                        {!shared && discount > 0 && (
+                        {discount > 0 && (
                           <span className="tt-off">
                             <TicketPercent size={15} />
                             {discount}% {t("off", "ลด")}
@@ -362,27 +511,30 @@ export default function Explore({
                         <div className="tt-depart">
                           <CalendarDays size={15} />
                           {calendarDate(date || minDate, lang)} ·{" "}
-                          {rowTimes(slot).departureTime}
+                          {rowTimes(slot, tour).departureTime}
                         </div>
                         <p className="tt-status">
-                          {shared
-                            ? t("Ask for a quote", "สอบถามราคา")
-                            : exceeds
-                              ? t("Maximum 4 people", "รองรับสูงสุด 4 คน")
-                              : info}
+                          {count > capacity
+                            ? t(
+                                `Maximum ${capacity} ${capacity === 1 ? "person" : "people"}`,
+                                `รองรับสูงสุด ${capacity} คน`,
+                              )
+                            : info}
                         </p>
+                        {tour.minDays > 1 && (
+                          <small className="tt-min-days">
+                            {t(
+                              `Minimum ${tour.minDays} days · Total for ${tour.minDays} days`,
+                              `ขั้นต่ำ ${tour.minDays} วัน · ราคารวม ${tour.minDays} วัน`,
+                            )}
+                          </small>
+                        )}
                         <div className="tt-price-line">
-                          {shared ? (
-                            <strong>{pricePending}</strong>
-                          ) : (
-                            <span>
-                              {discount > 0 && (
-                                <s>{money(amount.baseFare, lang)}</s>
-                              )}
-                              <strong>{money(amount.total, lang)}</strong> /{" "}
-                              {t("car", "คัน")}
-                            </span>
-                          )}
+                          <span>
+                            {discount > 0 && <s>{currency(amount.subtotal)}</s>}
+                            <strong>{currency(amount.total)}</strong> /{" "}
+                            {t("car", "คัน")}
+                          </span>
                           <span className="tt-arrow">
                             <ArrowUpRight size={20} />
                           </span>
@@ -399,10 +551,11 @@ export default function Explore({
           </div>
         </section>
         <footer className="tt-foot">
+          <ContactPhones config={config} lang={lang} />
           <span>
             {t(
-              "Sample itineraries and illustrative photos. Email delivery is simulated.",
-              "โปรแกรมและภาพประกอบเป็นตัวอย่าง ระบบจำลองการส่งอีเมล",
+              "Expressway tolls, tollway fees and parking are not included. All times are in Bangkok time.",
+              "ราคาไม่รวมค่าทางด่วน ค่าทางยกระดับโทลล์เวย์ และค่าที่จอดรถ เวลาทั้งหมดเป็นเวลาไทย",
             )}
           </span>
           <a href="#top">

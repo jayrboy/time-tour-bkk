@@ -24,15 +24,24 @@ function derive(password: string, salt: string) {
   });
 }
 
-export async function verifyAdmin(db: Db, password: string) {
-  const row = await db
-    .collection<AdminCredential>("access")
-    .findOne(
-      { _id: "admin", role: "admin", enabled: true },
-      { projection: { passwordHash: 1, credentialVersion: 1 } },
-    );
+export async function createCredential(password: string) {
+  if (!password?.trim() || password.length < 12 || password.length > 160)
+    throw Error("INVALID");
+  const credentialVersion = randomBytes(16).toString("hex");
+  const hash = await derive(password, credentialVersion);
+  return {
+    credentialVersion,
+    passwordHash: "scrypt-v1$" + hash.toString("hex"),
+  };
+}
+
+export async function verifyCredential(
+  row: { credentialVersion?: string; passwordHash?: string } | null,
+  password: string,
+) {
   if (
-    !row ||
+    !row?.credentialVersion ||
+    !row.passwordHash ||
     !/^[0-9a-f]{32}$/.test(row.credentialVersion) ||
     !/^scrypt-v1\$[0-9a-f]{128}$/.test(row.passwordHash)
   )
@@ -42,6 +51,19 @@ export async function verifyAdmin(db: Db, password: string) {
   return timingSafeEqual(expected, provided) ? row.credentialVersion : null;
 }
 
+export async function verifyAdmin(db: Db, password: string) {
+  const row = await db.collection<AdminCredential>("access").findOne(
+    {
+      _id: "admin",
+      role: "admin",
+      enabled: true,
+      deletedAt: { $exists: false },
+    },
+    { projection: { passwordHash: 1, credentialVersion: 1 } },
+  );
+  return verifyCredential(row, password);
+}
+
 export async function seedAdmin(db: Db, password: string, rotate = false) {
   if (!password?.trim() || password.length < 12 || password.length > 160)
     throw Error("TTB_ADMIN_PASSWORD must contain 12 to 160 characters.");
@@ -49,14 +71,12 @@ export async function seedAdmin(db: Db, password: string, rotate = false) {
   const id = { _id: "admin" };
   if (!rotate && (await access.findOne(id, { projection: { _id: 1 } })))
     return "unchanged";
-  const credentialVersion = randomBytes(16).toString("hex");
-  const hash = await derive(password, credentialVersion);
-  const now = new Date();
   const credentials = {
-    credentialVersion,
-    passwordHash: "scrypt-v1$" + hash.toString("hex"),
-    updatedAt: now,
+    ...(await createCredential(password)),
+    updatedAt: new Date(),
   };
+  const { credentialVersion } = credentials;
+  const now = new Date();
   const profile = { role: "admin" as const, enabled: true, createdAt: now };
   const result = await access.updateOne(
     id,

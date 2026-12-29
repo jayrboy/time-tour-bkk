@@ -150,11 +150,12 @@ test(
       await post(trips, owner, "quote", {
         trip: 0,
         count: 3,
-        extra: true,
+        extra: false,
+        pickupId: "1",
         date,
       })
     ).json();
-    assert.equal(quote.total, 2970);
+    assert.equal(quote.total, 2700);
     const email = "test@example.invalid";
     const booking = await (
       await post(trips, owner, "book", {
@@ -174,11 +175,16 @@ test(
       1,
       "Web confirmation is visible immediately",
     );
-    assert.match(immediate.items[0].body, /07:00/);
+    assert.equal(immediate.items[0].ref, ref);
+    assert.match(immediate.items[0].body, /07:30/);
+    assert.deepEqual(
+      (await (await post(inbox, guest, "list")).json()).items,
+      [],
+    );
     const jobs = db.collection("deliveries");
     await Promise.all([processNotifications(), processNotifications()]);
     assert.equal(await jobs.countDocuments({ ref }), 2);
-    const reminder = new Date(date + "T06:00:00+07:00");
+    const reminder = new Date(date + "T06:30:00+07:00");
     await Promise.all([
       processNotifications(reminder),
       processNotifications(reminder),

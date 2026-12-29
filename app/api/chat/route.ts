@@ -5,6 +5,9 @@ import { environment } from "../../server/hosting";
 import { staff, rateLimit, guestId } from "../../server/auth";
 import { settings } from "../../server/settings";
 import { guestRows, preview } from "../../server/booking";
+import { selectionSchema } from "../../server/booking-rules";
+import { defaultPickups, pickupIdFor } from "../../master-data";
+import { tourSlots, tourTimes, type CatalogTour } from "../../tour-catalog";
 import { ChatStore, type ChatRecord } from "../../server/chatStore";
 import { answer, travelDate } from "../../server/chatAssistant";
 import { canAct, queueState, staffHistory } from "../../server/chatPolicy";
@@ -25,13 +28,17 @@ const instant = () => new Date();
 const language = z.union([z.literal(0), z.literal(1)]);
 const choice = z
   .strictObject({
-    date: z.iso.date(),
-    count: z.int().min(1).max(100),
-    children: z.int().nonnegative(),
-    trip: z.int().nonnegative(),
-    extra: z.boolean(),
-    shared: z.boolean(),
-    slot: z.enum(["morning", "late"]),
+    ...selectionSchema.pick({
+      date: true,
+      count: true,
+      children: true,
+      trip: true,
+      extra: true,
+      slot: true,
+      pickupId: true,
+      days: true,
+      planId: true,
+    }).shape,
   })
   .refine((o) => o.children < o.count);
 const base = { room: z.uuid(), key: z.uuid() };
@@ -244,17 +251,19 @@ export async function GET(req: NextRequest) {
   }
 }
 
-function context(tour: string, c: Choice, lang: number) {
-  const service = c.shared ? ["Shared", "ทัวร์ร่วม"] : ["Private", "รถเหมา"];
-  const point = c.extra ? ["Special", "จุดพิเศษ"] : ["Standard", "จุดปกติ"];
+function context(tour: CatalogTour, c: Choice, lang: number, point: string) {
+  const days = c.days ?? tour.minDays;
   return [
-    tour,
+    tour.name[lang],
+    tour.plans?.find((plan) => plan.id === c.planId)?.name[lang],
     travelDate(c.date, lang),
-    c.slot === "late" ? "08:30" : "07:30",
-    c.count + (lang ? " คน" : " guests"),
-    service[lang],
-    point[lang],
-  ].join(" · ");
+    tourTimes(c.slot, tour).departureTime,
+    days + (lang ? " วัน" : days === 1 ? " day" : " days"),
+    c.count + (lang ? " คน" : c.count === 1 ? " guest" : " guests"),
+    point,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export async function POST(req: NextRequest) {
@@ -266,7 +275,7 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return failure(400);
   const action = parsed.data;
   try {
-    const { ai, chat, tours } = await settings();
+    const { ai, chat, tours, pickups = defaultPickups } = await settings();
     if (!chat) return failure(403);
     if (
       action.op === "claim" ||
@@ -359,11 +368,26 @@ export async function POST(req: NextRequest) {
     } else if (action.op === "handoff") {
       if (room.status !== "BOT") return respond({ ai, chat, room: view(room) });
       const tour = tours[action.choice.trip];
-      if (!tour?.active) return failure(400);
+      const point = pickups.find(
+        (p) => p.active && p.id === pickupIdFor(action.choice),
+      );
+      if (
+        !tour?.active ||
+        tour.archived ||
+        !point ||
+        (tour.kind === "airport" && point.id !== "hotel") ||
+        !tourSlots(tour).includes(action.choice.slot)
+      )
+        return failure(400);
       patch = {
         ...queued(await queue("tour-support"), "tour-support"),
         lang: action.lang,
-        context: context(tour.name[action.lang], action.choice, action.lang),
+        context: context(
+          tour,
+          action.choice,
+          action.lang,
+          point.name[action.lang],
+        ),
         messages: room.messages.map((msg, i) =>
           action.share && i >= room.botSince ? { ...msg, visible: true } : msg,
         ),
@@ -383,6 +407,7 @@ export async function POST(req: NextRequest) {
       if (bot) {
         const reply = await answer(action.text, action.lang, action.choice, {
           tours,
+          pickups,
           now: instant(),
           quote: preview,
           status: async () => {

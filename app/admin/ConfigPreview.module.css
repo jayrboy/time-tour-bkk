@@ -41,6 +41,9 @@
   flex: 3 1 280px;
   border: 0;
 }
+.tourName {
+  display: block;
+}
 .content strong {
   font-size: 17px;
   line-height: 1.4;

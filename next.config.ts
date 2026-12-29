@@ -26,6 +26,7 @@ const nextConfig: NextConfig = {
   async redirects() {
     const panels: Record<string, string> = {
       tours: "tours",
+      reviews: "reviews",
       booking: "booking",
       "booking/success": "list",
       "my-trips": "list",
@@ -60,11 +61,14 @@ const nextConfig: NextConfig = {
         [
           "operations",
           "tours",
+          "master-data",
           "pricing",
           "notifications",
           "notifications/templates",
           "notifications/rules",
           "notifications/deliveries",
+          "email",
+          "storage",
           "announcements",
           "qr-codes",
           "inbox",

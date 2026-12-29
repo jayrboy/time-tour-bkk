@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { environment, secureRequest } from "../../server/hosting";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
   rateLimit,
@@ -30,6 +30,22 @@ const reply = (data: object, status = 200) =>
   });
 const result = (row: BookingRecord, admin = false) =>
   reply({ ref: row.ref, status: row.status, row: receipt(row, admin) });
+function changed(row: BookingRecord, admin = false) {
+  // The committed reservation contains the durable event. The cron worker can
+  // pick it up if this best-effort dispatch does not complete.
+  if (process.env.VERCEL_ENV === "production") {
+    after(async () => {
+      try {
+        const { processNotifications } =
+          await import("../../server/notifications");
+        await processNotifications(new Date(), row.ref);
+      } catch {
+        console.error("Booking notification pending worker retry");
+      }
+    });
+  }
+  return result(row, admin);
+}
 const staffOnly = new Set([
   "adminList",
   "adminQuote",
@@ -64,19 +80,20 @@ export async function POST(req: NextRequest) {
       const id = user.id;
       switch (action) {
         case "adminList": {
-          const { rows, blocks, closures, tours } =
+          const { rows, blocks, closures, tours, pickups } =
             await reservations.operations();
           return reply({
             rows: rows.map((row) => receipt(row, true)),
             blocks,
             closures,
             tours,
+            pickups,
           });
         }
         case "adminQuote":
           return reply(await reservations.quote("admin:" + id, data, "ADMIN"));
         case "adminBook":
-          return result(
+          return changed(
             await reservations.book(
               "admin:" + id,
               { ...data, key },
@@ -86,14 +103,14 @@ export async function POST(req: NextRequest) {
             true,
           );
         case "cancel":
-          return result(
+          return changed(
             await reservations.cancel(data.ref, id, data.reason),
             true,
           );
         case "decline":
           return reply(await reservations.decline(data.ref, id));
         case "reschedule":
-          return result(
+          return changed(
             await reservations.reschedule({ ...data, key }, id),
             true,
           );
@@ -121,6 +138,8 @@ export async function POST(req: NextRequest) {
         });
       return response;
     }
+    if (action === "availabilityBatch")
+      return reply(await reservations.availabilityBatch(data));
     if (action === "availability")
       return reply(
         await preview({
@@ -138,7 +157,7 @@ export async function POST(req: NextRequest) {
       return reply(await reservations.quote(owner, data));
     }
     if (action === "book")
-      return result(await reservations.book(owner, { ...data, key }, "WEB"));
+      return changed(await reservations.book(owner, { ...data, key }, "WEB"));
     if (action === "notificationLocale")
       return result(
         await reservations.notificationLocale(

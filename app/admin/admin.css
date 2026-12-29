@@ -85,6 +85,9 @@
   margin: 10vh auto;
   padding: 36px;
 }
+.tt-admin .login input::-ms-reveal {
+  display: none;
+}
 .tt-admin .notice {
   width: 100%;
   font: inherit;

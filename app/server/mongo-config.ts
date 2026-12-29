@@ -50,16 +50,17 @@ export function createClient(
     throw Error("Set MONGODB_URI for the hosted timetourbkk database.");
   let client: MongoClient;
   try {
-    client = new MongoClient(
-      uri || localUri,
-      remote
-        ? {
-            serverSelectionTimeoutMS: 8000,
-            maxPoolSize: 5,
-            maxIdleTimeMS: 60000,
-          }
-        : { serverSelectionTimeoutMS: 4000, maxPoolSize: 20 },
-    );
+    // Each warm runtime owns one client. The driver applies these limits
+    // separately to each server. Monitoring sockets are outside the pool.
+    client = new MongoClient(uri || localUri, {
+      serverSelectionTimeoutMS: remote ? 8000 : 4000,
+      connectTimeoutMS: 6000,
+      maxPoolSize: 3,
+      minPoolSize: 0,
+      maxConnecting: 1,
+      maxIdleTimeMS: 30000,
+      waitQueueTimeoutMS: 3000,
+    });
   } catch {
     // A driver parse error can include user-supplied connection details.
     throw Error("Invalid MONGODB_URI.");

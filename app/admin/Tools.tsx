@@ -9,7 +9,6 @@ import {
   InputAdornment,
   LinearProgress,
   TextField,
-  MenuItem,
   FormControlLabel,
   Checkbox,
   Alert,
@@ -19,7 +18,6 @@ import {
   fromBangkokInput,
   localTime,
   roles,
-  type Account,
 } from "../platform";
 import { useAdmin, useResource, useSave, api } from "./client";
 import QRCode from "qrcode";
@@ -465,6 +463,7 @@ export function Deliveries() {
   const { data } = useResource<{
     list: Delivery[];
     pending: { ref: string; at: string }[];
+    emailStatus: string;
   }>("deliveries", "admin", 20000);
   return (
     <>
@@ -478,7 +477,9 @@ export function Deliveries() {
           </p>
         ))}
       </div>
-      <p>mock-email · SIMULATE</p>
+      <p>
+        {t("Email delivery", "การส่งอีเมล")} · {data?.emailStatus ?? "…"}
+      </p>
       {data?.list.map((d) => (
         <details key={d._id} className="panel">
           <summary>
@@ -491,64 +492,6 @@ export function Deliveries() {
           <h3>{d.heading}</h3>
           <div className="preview">{d.body}</div>
         </details>
-      ))}
-    </>
-  );
-}
-export function Access() {
-  const { t, session } = useAdmin();
-  const { data, refresh } = useResource<{
-    items: (Account & { disabled?: boolean })[];
-  }>("accounts");
-  const { save, busy } = useSave(refresh);
-  return (
-    <>
-      {data?.items.map((a) => (
-        <form
-          key={a.id + a.role + !!a.disabled}
-          className="panel"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            save("role", {
-              id: a.id,
-              role: f.get("role"),
-              enabled: f.has("enabled"),
-            });
-          }}
-        >
-          <b>{a.id}</b>
-          <div className="row">
-            <TextField
-              name="role"
-              select
-              disabled={a.id === "admin"}
-              defaultValue={a.role}
-              label={t("Role", "บทบาท") + " · " + session.environment}
-            >
-              {roles.map((r) => (
-                <MenuItem key={r} value={r}>
-                  {r}
-                </MenuItem>
-              ))}
-            </TextField>
-            <FormControlLabel
-              label={t("Enabled", "เปิดใช้")}
-              control={
-                <Checkbox
-                  disabled={a.id === "admin"}
-                  name="enabled"
-                  defaultChecked={!a.disabled}
-                />
-              }
-            />
-            {a.id !== "admin" && (
-              <Button disabled={busy} type="submit">
-                {t("Apply and sign out account", "บันทึกและออกจากระบบบัญชีนี้")}
-              </Button>
-            )}
-          </div>
-        </form>
       ))}
     </>
   );

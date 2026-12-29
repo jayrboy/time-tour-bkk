@@ -72,3 +72,20 @@ test("fresh nonces, scripts restricted, cross-origin writes blocked", async () =
   });
   assert.equal(denied.status, 403);
 });
+test("large multipart requests are limited to designated photo endpoints, with authentication intact", async () => {
+  for (const [path, key, expected] of [
+    ["/api/reviews", "x-ttb-review", 401],
+    ["/api/tour-images", "x-ttb-upload", 403],
+    ["/api/trips", "x-ttb-upload", 413],
+    ["/api/reviews", "x-ttb-upload", 413],
+  ]) {
+    const form = new FormData();
+    form.append("file", new Blob([new Uint8Array(220000)]), "test.jpg");
+    const res = await fetch(base + path, {
+      method: "POST",
+      headers: { [key]: "1" },
+      body: form,
+    });
+    assert.equal(res.status, expected, path + " " + key);
+  }
+});

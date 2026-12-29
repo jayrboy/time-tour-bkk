@@ -2,7 +2,7 @@ import { db } from "./db";
 import config from "./communication.json";
 import type { Sign } from "../platform";
 import { z } from "zod";
-import { trips } from "../trips";
+import { current } from "./settings";
 const signs = db.collection<Sign & { _id: string }>("signs");
 const seeds = config.qr.examples.map((s) => ({
   code: s.code,
@@ -34,14 +34,12 @@ export async function saveSign(input: unknown) {
       enabled: z.boolean(),
       label: z.array(z.string().trim().min(1).max(100)).length(2),
       destination: z.enum(["HOME", "TOURS", "TOUR_DETAIL", "MY_TRIP", "CHAT"]),
-      trip: z
-        .int()
-        .min(0)
-        .max(trips.length - 1),
+      trip: z.int().nonnegative(),
       startsAt: time,
       expiresAt: time,
     })
     .parse(input);
+  if (!(await current()).values.tours[value.trip]) throw Error("INVALID");
   if (value.startsAt && value.expiresAt && value.startsAt >= value.expiresAt)
     throw Error("INVALID");
   await signs.updateOne({ _id: value.code }, { $set: value }, { upsert: true });

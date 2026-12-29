@@ -17,15 +17,12 @@ import {
 } from "./client";
 import StaffChat from "../chat/StaffChat";
 import SettingsPanel from "./SettingsPanel";
+import EmailSettings from "./EmailSettings";
+import Access from "./Access";
+import PasswordField from "./PasswordField";
+import DatabaseStatus from "./DatabaseStatus";
 import Operations from "./Operations";
-import {
-  Access,
-  News,
-  QrGenerator,
-  Deliveries,
-  History,
-  Integrations,
-} from "./Tools";
+import { News, QrGenerator, Deliveries, History, Integrations } from "./Tools";
 import type { Notice } from "../server/notifications";
 import { localTime } from "../platform";
 import "./admin.css";
@@ -33,6 +30,7 @@ import "./admin.css";
 const pages = [
   ["notifications", "Notifications", "แจ้งเตือน", "all"],
   ["operations", "Bookings & fleet", "การจองและรถ", "admin"],
+  ["master-data", "Master data", "ข้อมูลหลัก", "admin"],
   ["tours", "Tour programmes", "โปรแกรมทัวร์", "admin"],
   ["pricing", "Pricing", "ราคาและส่วนลด", "admin"],
   ["inbox", "Staff chat", "แชตเจ้าหน้าที่", "admin staff"],
@@ -40,6 +38,8 @@ const pages = [
   ["qr-codes", "Create QR code", "สร้าง QR Code", "admin"],
   ["notifications/templates", "Templates", "แม่แบบข้อความ", "admin"],
   ["notifications/rules", "Reminders", "การแจ้งเตือนทริป", "admin"],
+  ["email", "Email settings", "ตั้งค่าการส่งอีเมล", "admin"],
+  ["storage", "Database usage", "การใช้งานฐานข้อมูล", "admin"],
   ["notifications/deliveries", "Email log", "ประวัติอีเมล", "admin"],
   ["developer/settings", "Developer settings", "ค่าระบบ", "developer"],
   ["developer/integrations", "Integrations", "การเชื่อมต่อ", "developer"],
@@ -93,6 +93,8 @@ function Workspace() {
     announcements: <News />,
     "qr-codes": <QrGenerator />,
     access: <Access />,
+    email: <EmailSettings />,
+    storage: <DatabaseStatus />,
     "notifications/deliveries": <Deliveries />,
     "developer/integrations": <Integrations />,
     "developer/history": <History />,
@@ -154,6 +156,7 @@ function Workspace() {
   );
 }
 export default function Admin() {
+  const [loginAttempt, setLoginAttempt] = useState(0);
   const [session, setSession] = useState<Session | null>(),
     [lang, setLang] = useState(0),
     [message, setMessage] = useState("");
@@ -172,6 +175,11 @@ export default function Admin() {
       "Check account and password or try later.",
       "ตรวจสอบบัญชีและรหัสผ่าน หรือลองใหม่ภายหลัง",
     ),
+    ACCOUNT_EXISTS: t(
+      "This username is already in use or was retired.",
+      "ชื่อบัญชีนี้ถูกใช้แล้วหรือเคยถูกลบ กรุณาใช้ชื่ออื่น",
+    ),
+    LIMIT: t("Please wait and try again.", "โปรดรอสักครู่แล้วลองอีกครั้ง"),
     FORBIDDEN: t("Access denied", "ไม่มีสิทธิ์ทำรายการ"),
     STALE: t(
       "A newer revision is active. Reload to compare.",
@@ -182,8 +190,11 @@ export default function Admin() {
     INVALID_TEMPLATE: t("Invalid template syntax", "รูปแบบแม่แบบไม่ถูกต้อง"),
     CLOSED: t("Departure closed", "รอบนี้ปิดรับแล้ว"),
     QUOTE_EXPIRED: t("Check the price again", "ตรวจสอบราคาใหม่"),
-    PRICE_CHANGED: t("Review the new fare", "ตรวจสอบยอดใหม่"),
-    CAPACITY: t("Up to 4 travellers", "รองรับได้ 4 คน"),
+    PRICE_CHANGED: t(
+      "Check the fare and departure again",
+      "ตรวจสอบราคาและรอบเดินทางอีกครั้ง",
+    ),
+    CAPACITY: t("Too many passengers for this tour", "จำนวนคนเกินที่ทัวร์นี้รองรับ"),
     SOLD_OUT: t("Vehicle already allocated", "รถถูกจัดสรรแล้ว"),
     INVALID: t("Check the input and retry.", "ตรวจสอบข้อมูลแล้วลองอีกครั้ง"),
   };
@@ -243,6 +254,7 @@ export default function Admin() {
           className="login"
           onSubmit={async (e) => {
             e.preventDefault();
+            setLoginAttempt((attempt) => attempt + 1);
             const fields = Object.fromEntries(new FormData(e.currentTarget));
             try {
               await api("login", fields);
@@ -260,11 +272,11 @@ export default function Admin() {
             name="id"
             label={t("Account", "บัญชี")}
           />
-          <TextField
-            autoComplete="current-password"
+          <PasswordField
+            key={loginAttempt}
+            t={t}
+            login
             required
-            type="password"
-            name="password"
             label={t("Password", "รหัสผ่าน")}
           />
           <Button type="submit" variant="contained">

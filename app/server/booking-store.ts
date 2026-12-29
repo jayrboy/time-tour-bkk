@@ -1,6 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Db, Collection, ClientSession, Filter } from "mongodb";
 import { z } from "zod";
+import { isDeepStrictEqual } from "node:util";
+import { defaultPickups, pickupIdFor } from "../master-data";
+import { tourRates, tourSlots, tourTimes } from "../tour-catalog";
 import {
   amounts,
   bookingLocks,
@@ -12,6 +15,7 @@ import {
   departureToken,
   minutes,
   refSchema,
+  resolvePickup,
   schedule,
   selection,
   selectionSchema,
@@ -33,6 +37,9 @@ type Quote = {
   checkedAt: Date;
   extraRate: number;
   tourName?: string[];
+  timing?: ReturnType<typeof tourTimes>;
+  pickupSnapshot?: ReturnType<typeof resolvePickup>;
+  itineraryHash?: string;
 };
 type EventName =
   | "BOOKING_CONFIRMED"
@@ -72,6 +79,8 @@ type Booking = Selection &
     channel: Channel;
     configVersion: number;
     tourName?: string[];
+    planName?: string[];
+    pickupPoint?: [number, number];
     scheduleVersion: number;
     locks?: string[];
     events: BookingEvent[];
@@ -89,7 +98,7 @@ type Block = {
   id: string;
   date: string;
   trip?: number;
-  slot?: "morning" | "late";
+  slot?: Selection["slot"];
   start?: string;
   end?: string;
   locks?: string[];
@@ -112,9 +121,45 @@ const demoRates = {
   discount: 10,
   discountEnabled: true,
 };
+function validateDays(tour: BookingPolicy["tours"][number], days = 1) {
+  if (days < (tour.minDays ?? 1))
+    throw new BookingFault("MIN_DAYS", { minDays: tour.minDays });
+  if (tour.kind === "airport" && days !== 1)
+    throw new BookingFault("INVALID", {}, 400);
+}
+function quotedPrice(
+  policy: BookingPolicy,
+  choice: Selection,
+  channel: Channel,
+) {
+  const tour = policy.tours[choice.trip];
+  const days = choice.days ?? 1;
+  validateDays(tour, days);
+  const rates = tourRates(policy, tour);
+  return calculate(rates, choice.extra, channel, days);
+}
+function itinerary(policy: BookingPolicy, choice: Selection) {
+  const tour = policy.tours[choice.trip];
+  const plan = choice.planId
+    ? tour.plans?.find((p) => p.id === choice.planId)
+    : undefined;
+  if (choice.planId && !plan) throw new BookingFault("INVALID", {}, 400);
+  const { stops, points } = plan ?? tour;
+  return {
+    planName: plan?.name,
+    itineraryHash: hash([
+      tour.name,
+      tour.provinceId,
+      tour.kind,
+      plan?.name,
+      stops,
+      points,
+    ]),
+  };
+}
 const conditions = [
-  "Payment pending. Contact the team for payment, changes or cancellation. Meals and admission are excluded.",
-  "ยังไม่ได้ชำระเงิน ติดต่อทีมงานเรื่องชำระเงิน เลื่อน หรือยกเลิก ไม่รวมค่าอาหารและค่าเข้าชม",
+  "Payment pending. Contact the team for payment, changes or cancellation. Expressway and tollway fees, parking, meals and admission are excluded.",
+  "ยังไม่ได้ชำระเงิน ติดต่อทีมงานเรื่องชำระเงิน เลื่อน หรือยกเลิก ไม่รวมค่าทางด่วน ค่ามอเตอร์เวย์และโทลล์เวย์ ค่าจอดรถ ค่าอาหารและค่าเข้าชม",
 ];
 const duplicate = (error: unknown) =>
   (error as { code?: number })?.code === 11000;
@@ -149,7 +194,7 @@ const run = z.object({
 });
 const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 const blockInput = z.object({
-  kind: z.enum(["maintenance", "shared"]),
+  kind: z.literal("maintenance"),
   date: dateSchema,
   start: time,
   end: time,
@@ -159,6 +204,8 @@ const change = z.object({
   ref: refSchema,
   date: dateSchema,
   extra: z.boolean().optional(),
+  pickupId: selectionSchema.shape.pickupId,
+  pickupAddress: selectionSchema.shape.pickupAddress,
   slot: slotSchema.optional(),
   key: z.uuid(),
   acceptedTotal: z.number().nonnegative().optional(),
@@ -355,31 +402,42 @@ export class BookingStore {
       )
       .sort({ date: 1 })
       .toArray();
-    const tours = (await this.policy()).tours.map(({ name, active }) => ({
-      name,
-      active,
-    }));
+    const policy = await this.policy();
+    const tours = policy.tours.map(
+      ({
+        name,
+        active,
+        departures,
+        durationMinutes,
+        maxPassengers,
+        minDays,
+        kind,
+        plans,
+      }) => ({
+        name,
+        active,
+        departures,
+        durationMinutes,
+        maxPassengers,
+        minDays,
+        kind,
+        plans,
+      }),
+    );
     return {
+      pickups: policy.pickups ?? defaultPickups,
       rows: await this.rows(),
       tours,
       blocks: active.filter((b) => b.kind !== "closure"),
       closures: active.filter((b) => b.kind === "closure"),
     };
   }
-  private async availability(
-    choice: Selection,
-    policy: BookingPolicy,
-    exclude?: string,
-  ) {
-    if (!policy.tours[choice.trip]?.active)
-      return { status: "CLOSED", available: false };
-    const now = this.now();
-    const end = dayAfter(choice.date, 30);
-    const busy = await this.db
+  private async calendar(day: string, exclude?: string) {
+    return this.db
       .collection("reservations")
       .find(
         {
-          date: { $gte: choice.date, $lte: end },
+          date: { $gte: dayAfter(day, -6), $lte: dayAfter(day, 36) },
           locks: { $exists: true },
           ...(exclude ? { ref: { $ne: exclude } } : {}),
         },
@@ -390,14 +448,71 @@ export class BookingStore {
             trip: 1,
             slot: 1,
             date: 1,
+            days: 1,
             start: 1,
             end: 1,
           },
         },
       )
       .toArray();
-    const state = (date: string) => {
-      const { cutoffAt, start, end } = schedule({ ...choice, date });
+  }
+  // One calendar lookup for all cards with the same travel day and slot.
+  async availabilityBatch(input: unknown) {
+    const { trips, ...options } = z
+      .object({
+        trips: z.array(z.int().min(0).max(99)).min(1).max(100),
+        date: dateSchema,
+        count: z.int().min(1).max(4),
+        slot: slotSchema,
+        extra: z.boolean(),
+        service: z.literal("private"),
+      })
+      .parse(input);
+    if (new Set(trips).size !== trips.length)
+      throw new BookingFault("INVALID", {}, 400);
+    await this.ready();
+    const [policy, busy] = await Promise.all([
+      this.policy(),
+      this.calendar(options.date),
+    ]);
+    return {
+      rows: await Promise.all(
+        trips.map(async (trip) => {
+          const choice = {
+            trip,
+            ...options,
+            children: 0,
+            days: policy.tours[trip]?.minDays ?? 1,
+          };
+          if (options.count > (policy.tours[trip]?.maxPassengers ?? 4))
+            return { date: options.date, status: "CAPACITY", available: false };
+          return {
+            date: options.date,
+            ...(await this.availability(choice, policy, undefined, busy)),
+          };
+        }),
+      ),
+    };
+  }
+  private async availability(
+    choice: Selection,
+    policy: BookingPolicy,
+    exclude?: string,
+    calendar?: Awaited<ReturnType<BookingStore["calendar"]>>,
+  ) {
+    const tour = policy.tours[choice.trip];
+    if (
+      !tour?.active ||
+      tour.archived ||
+      !tourSlots(tour).includes(choice.slot)
+    )
+      return { status: "CLOSED", available: false };
+    if (choice.count > (tour.maxPassengers ?? 4))
+      throw new BookingFault("CAPACITY", { capacity: tour.maxPassengers ?? 4 });
+    const now = this.now();
+    const busy = calendar ?? (await this.calendar(choice.date, exclude));
+    const dayState = (date: string) => {
+      const { cutoffAt, start, end } = schedule({ ...choice, date }, tour);
       if (
         now >= cutoffAt ||
         busy.some(
@@ -412,15 +527,25 @@ export class BookingStore {
       if (
         busy.some(
           (b) =>
-            b.date === date &&
+            b.date <= date &&
+            dayAfter(b.date, (b.days ?? 1) - 1) >= date &&
             b.kind !== "closure" &&
-            b.start < end &&
-            b.end > start,
+            ((b.start < end && b.end > start) ||
+              (b.kind === "booking" &&
+                b.trip === choice.trip &&
+                b.slot === choice.slot)),
         )
       )
         return "SOLD_OUT";
       return "OK";
     };
+    function state(date: string) {
+      for (let i = 0; i < (choice.days ?? 1); i++) {
+        const status = dayState(dayAfter(date, i));
+        if (status !== "OK") return status;
+      }
+      return "OK";
+    }
     const status = state(choice.date);
     if (status === "OK") return { status, available: true };
     for (let i = 1; i <= 30; i++) {
@@ -437,15 +562,20 @@ export class BookingStore {
     const checkedAt = this.now();
     const dates = { date: choice.date, checkedAt };
     if (!policy.tours[choice.trip]) throw new BookingFault("INVALID", {}, 400);
-    if (choice.service === "shared")
-      return { ...dates, status: "PRICE_PENDING", available: false };
+    const tour = policy.tours[choice.trip];
+    choice.days ??= tour.minDays ?? 1;
+    const price = quotedPrice(policy, choice, channel);
+    const pickupSnapshot = owner ? resolvePickup(policy, choice) : undefined;
+    const { planName, itineraryHash } = itinerary(policy, choice);
     const state = await this.availability(choice, policy);
-    const price = calculate(policy, choice.extra, channel);
     const data = {
       ...dates,
       ...state,
       ...amounts(price),
-      ...schedule(choice),
+      ...schedule(choice, tour),
+      ...pickupSnapshot,
+      days: choice.days,
+      planName,
       configVersion: policy.version,
     };
     if (!owner || !state.available) return data;
@@ -463,7 +593,10 @@ export class BookingStore {
       checkedAt,
       expiresAt,
       extraRate: Math.round(policy.extraFare * 100),
-      tourName: policy.tours[choice.trip].name,
+      tourName: tour.name,
+      timing: tourTimes(choice.slot, tour),
+      pickupSnapshot,
+      itineraryHash,
     });
     return { ...data, quoteId, expiresAt };
   }
@@ -493,9 +626,11 @@ export class BookingStore {
     const form = contactSchema.parse(input);
     const { key, quoteId, name, email, phone, locale } = form;
     const fields = input as Record<string, unknown>;
-    const options = Object.keys(selectionSchema.shape).map(
-      (field) => fields[field],
-    );
+    // Keep the original 7-field signature for retries of legacy bookings.
+    const keys = Object.keys(selectionSchema.shape);
+    const options = keys.slice(0, 7).map((field) => fields[field]);
+    for (const key of keys.slice(7))
+      if (key in fields) options.push([key, fields[key]]);
     const requestHash = hash({ channel, ...form, options });
     await this.ready();
     const replay = () => this.replay(owner, key, quoteId, requestHash);
@@ -508,8 +643,20 @@ export class BookingStore {
     if (Object.entries(choice).some(([k, v]) => k in fields && fields[k] !== v))
       throw new BookingFault("INVALID", {}, 400);
     const current = await this.policy();
-    const latest = calculate(current, choice.extra, channel);
+    const tour = current.tours[choice.trip];
+    if (!tour?.active || tour.archived) throw new BookingFault("CLOSED");
+    const latest = quotedPrice(current, choice, channel);
+    const pickup = resolvePickup(current, choice);
+    const { planName, itineraryHash } = itinerary(current, choice);
+    const previousTimes = quote.timing ?? tourTimes(choice.slot);
+    const timing = tourTimes(choice.slot, tour);
     if (
+      (quote.pickupSnapshot &&
+        !isDeepStrictEqual(quote.pickupSnapshot, pickup)) ||
+      (quote.itineraryHash && quote.itineraryHash !== itineraryHash) ||
+      previousTimes.meetTime !== timing.meetTime ||
+      previousTimes.departureTime !== timing.departureTime ||
+      previousTimes.returnTime !== timing.returnTime ||
       price.bps !== latest.bps ||
       price.base !== latest.base ||
       price.pickup !== latest.pickup
@@ -529,7 +676,9 @@ export class BookingStore {
       "TTB-" + randomUUID().replaceAll("-", "").slice(0, 14).toUpperCase();
     const row: Booking = {
       ...choice,
-      ...schedule(choice),
+      ...schedule(choice, tour),
+      ...pickup,
+      planName,
       kind: "booking",
       ref,
       owner,
@@ -548,7 +697,7 @@ export class BookingStore {
       channel,
       configVersion,
       scheduleVersion: 1,
-      locks: bookingLocks(choice),
+      locks: bookingLocks(choice, tour),
       events: [],
       createdAt: now,
       acceptedAt: now,
@@ -728,19 +877,32 @@ export class BookingStore {
       ...prior,
       ...move,
       extra: move.extra ?? prior.extra,
+      pickupId:
+        move.pickupId ??
+        (move.extra === undefined
+          ? pickupIdFor(prior)
+          : pickupIdFor({ extra: move.extra })),
+      pickupAddress:
+        move.pickupAddress ??
+        (move.pickupId === undefined && move.extra === undefined
+          ? prior.pickupAddress
+          : undefined),
       slot: move.slot ?? prior.slot,
     });
     if (
       choice.date === prior.date &&
       choice.extra === prior.extra &&
+      pickupIdFor(choice) === pickupIdFor(prior) &&
+      choice.pickupAddress === prior.pickupAddress &&
       choice.slot === prior.slot
     )
       throw new BookingFault("UNCHANGED");
-    const state = await this.availability(
-      choice,
-      await this.policy(),
-      prior.ref,
-    );
+    const policy = await this.policy();
+    const tour = policy.tours[choice.trip];
+    if (!tour?.active || tour.archived) throw new BookingFault("CLOSED");
+    validateDays(tour, choice.days);
+    const pickup = resolvePickup(policy, choice);
+    const state = await this.availability(choice, policy, prior.ref);
     if (!state.available) throw new BookingFault(state.status, state);
     const price =
       choice.extra === prior.extra
@@ -766,9 +928,12 @@ export class BookingStore {
     const now = this.now();
     const updated = {
       ...choice,
-      ...schedule(choice),
+      ...schedule(choice, tour),
+      pickupPoint: pickup.pickupPoint,
+      pickup: pickup.pickup,
+      pickupId: pickup.pickupId,
       price,
-      locks: bookingLocks(choice),
+      locks: bookingLocks(choice, tour),
       scheduleVersion: prior.scheduleVersion + 1,
       updatedAt: now,
     };
@@ -869,50 +1034,4 @@ export class BookingStore {
     );
     if (!result.matchedCount) throw new BookingFault("STALE");
   }
-}
-
-// A priced shared departure can atomically embed seat claims. Public UAT quotes
-// remain PRICE_PENDING. Only isolated inventory tests supply a priced fixture.
-type SeatRun = {
-  id: string;
-  open: boolean;
-  remainingSeats: number;
-  bookings: { key: string; count: number; cancelled?: boolean }[];
-};
-export async function reserveSeats(
-  runs: Collection<SeatRun>,
-  id: string,
-  count: number,
-  key: string,
-) {
-  if (!Number.isSafeInteger(count) || count <= 0) return false;
-  const result = await runs.updateOne(
-    {
-      id,
-      open: true,
-      remainingSeats: { $gte: count },
-      "bookings.key": { $ne: key },
-    },
-    { $inc: { remainingSeats: -count }, $push: { bookings: { key, count } } },
-  );
-  return result.modifiedCount === 1;
-}
-export async function returnSeats(
-  runs: Collection<SeatRun>,
-  id: string,
-  key: string,
-) {
-  const run = await runs.findOne(
-    { id, "bookings.key": key },
-    { projection: { "bookings.$": 1 } },
-  );
-  if (!run) return false;
-  const result = await runs.updateOne(
-    { id, bookings: { $elemMatch: { key, cancelled: { $ne: true } } } },
-    {
-      $inc: { remainingSeats: run.bookings[0].count },
-      $set: { "bookings.$.cancelled": true },
-    },
-  );
-  return result.modifiedCount === 1;
 }

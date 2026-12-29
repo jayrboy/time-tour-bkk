@@ -9,11 +9,7 @@ import {
   minutes,
   amounts,
 } from "../app/server/booking-rules.ts";
-import {
-  BookingStore,
-  reserveSeats,
-  returnSeats,
-} from "../app/server/booking-store.ts";
+import { BookingStore } from "../app/server/booking-store.ts";
 
 const rates = {
   version: 1,
@@ -148,6 +144,8 @@ test(
       other = "tourGuest=" + (await guestToken(guest2));
     const choice = {
       ...option,
+      extra: false,
+      pickupId: "1",
       date: new Date(Date.now() + 86400000 * 18).toISOString().slice(0, 10),
     };
     const { body: q } = await post(
@@ -155,7 +153,7 @@ test(
       { ...choice, channel: "ADMIN" },
       original,
     );
-    assert.equal(q.total, 2970);
+    assert.equal(q.total, 2700);
     const data = {
       ...contact,
       quoteId: q.quoteId,
@@ -166,7 +164,7 @@ test(
     const {
       body: { row, ref },
     } = await post("book", data, original);
-    assert.equal(row.total, 2970);
+    assert.equal(row.total, 2700);
     for (const key of [
       "key",
       "owner",
@@ -294,9 +292,7 @@ test(
       locale: "th-TH",
     };
     await db.collection("bookings").insertOne({ ...legacy, count: 0 });
-    await db
-      .collection("bookings")
-      .createIndex({ date: 1 }, { unique: true });
+    await db.collection("bookings").createIndex({ date: 1 }, { unique: true });
 
     await t.test(
       "old records survive, continue to lock inventory and load once",
@@ -356,19 +352,17 @@ test(
             ),
           );
         assert.equal(
-          (await db.collection("bookings").findOne({ ref: legacy.ref }))
-            .date,
+          (await db.collection("bookings").findOne({ ref: legacy.ref })).date,
           legacy.date,
         );
       },
     );
     await t.test(
-      "pending shared price, past dates, disabled tours and closed rounds",
+      "reject shared services, past dates, disabled tours and closed rounds",
       async () => {
-        const pending = await quote(a, { service: "shared" });
-        assert.equal(pending.status, "PRICE_PENDING");
-        for (const field of ["total", "subtotal", "discountAmount", "quoteId"])
-          assert.equal(field in pending, false);
+        await assert.rejects(quote(a, { service: "shared" }), {
+          name: "ZodError",
+        });
         assert.equal((await quote(a, { date: "2027-01-12" })).status, "CLOSED");
         assert.equal((await quote(a, { trip: 2 })).status, "CLOSED");
         const q = await quote();
@@ -519,9 +513,7 @@ test(
       async () => {
         const trip = { date: "2027-01-26" };
         const q = await quote(a, trip);
-        const before = await db
-          .collection("vehicles")
-          .findOne({ _id: "car1" });
+        const before = await db.collection("vehicles").findOne({ _id: "car1" });
         await db.command({
           collMod: "reservations",
           validator: { date: { $ne: trip.date } },
@@ -575,14 +567,66 @@ test(
       },
     );
     await t.test(
-      "staff allocation, shared tour and maintenance all contend for the same car",
+      "changing the main route invalidates open quotes even when the fare is unchanged",
+      async (t) => {
+        const original = policy.tours;
+        t.after(() => {
+          policy.tours = original;
+        });
+        policy.tours = [
+          { active: true, name: ["Trip", "ทริป"], stops: [["Market", "ตลาด"]] },
+        ];
+        const q = await quote(a, { date: "2027-03-10" });
+        policy.tours[0].stops = [["Park", "สวน"]];
+        await assert.rejects(book(a, q.quoteId), { code: "PRICE_CHANGED" });
+      },
+    );
+    await t.test(
+      "published slots remain reserved after schedule edits and reschedules respect current minimum days",
+      async (t) => {
+        const original = policy.tours;
+        t.after(() => {
+          policy.tours = original;
+        });
+        const day = "2027-02-22";
+        const fresh = await quote(a, { date: day });
+        const reservation = await book(a, fresh.quoteId);
+        policy.tours = [
+          {
+            active: true,
+            departures: ["20:00", "21:00"],
+            durationMinutes: 60,
+            minDays: 2,
+          },
+        ];
+        await t.test(
+          "cannot quote a disjoint time under the same occupied slot",
+          async () => {
+            assert.equal((await quote(a, { date: day })).status, "SOLD_OUT");
+          },
+        );
+        await t.test(
+          "cannot move a single day into a multi-day-only tour",
+          async () => {
+            await assert.rejects(
+              store.reschedule(
+                { date: "2027-02-23", ref: reservation.ref, key: randomUUID() },
+                "ops",
+              ),
+              { code: "MIN_DAYS" },
+            );
+          },
+        );
+      },
+    );
+    await t.test(
+      "staff allocation, private tours and maintenance all contend for the same car",
       async () => {
         const block = {
           date: option.date,
           start: "08:00",
           end: "12:00",
-          kind: "shared",
-          trip: 0,
+          kind: "maintenance",
         };
         const q = await quote();
         const { id } = await store.block(block, "ops");
@@ -604,32 +648,6 @@ test(
         assert.equal(first.ref, retry.ref);
         await assert.rejects(book(a, q.quoteId), { code: "QUOTE_USED" });
         await assert.rejects(store.block(block, "ops"), { code: "SOLD_OUT" });
-      },
-    );
-    await t.test(
-      "isolated shared-seat fixture cannot oversell or double-release",
-      async () => {
-        const fixture = db.collection("fixtureDepartures");
-        await fixture.insertOne({
-          id: "last",
-          open: true,
-          remainingSeats: 1,
-          bookings: [],
-        });
-        assert.equal(await reserveSeats(fixture, "last", 2, "too-many"), false);
-        const race = await Promise.all(
-          ["one", "two"].map((key) => reserveSeats(fixture, "last", 1, key)),
-        );
-        assert.equal(race.filter(Boolean).length, 1);
-        const { bookings, remainingSeats } = await fixture.findOne({
-          id: "last",
-        });
-        assert.equal(remainingSeats, 0);
-        await Promise.all([
-          returnSeats(fixture, "last", bookings[0].key),
-          returnSeats(fixture, "last", bookings[0].key),
-        ]);
-        assert.equal((await fixture.findOne({ id: "last" })).remainingSeats, 1);
       },
     );
   },

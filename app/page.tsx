@@ -19,8 +19,13 @@ async function PassengerPage({ query }: { query: Query }) {
     params.lang === "en" || params.lang === "th"
       ? params.lang
       : jar.get("language")?.value;
-  const trip = Number(params.trip);
-  const { minDate, slot } = firstDeparture(new Date());
+  const requestedTrip = Number(params.trip);
+  const trip =
+    Number.isInteger(requestedTrip) && config.tours[requestedTrip]
+      ? requestedTrip
+      : config.tours.findIndex((t) => t.active && !t.archived);
+  const now = new Date();
+  const { minDate, slot } = firstDeparture(now, config.tours[trip]);
   const date =
     typeof params.date === "string" &&
     validDay(params.date) &&
@@ -31,11 +36,11 @@ async function PassengerPage({ query }: { query: Query }) {
     <Passenger
       initialLang={language === "th" ? 1 : 0}
       initialConfig={config}
-      minDate={minDate}
-      initialSlot={slot}
+      initialNow={now.getTime()}
+      initialSlot={date && date > minDate ? "morning" : slot}
       initialDate={date}
       initialPanel={typeof params.panel === "string" ? params.panel : ""}
-      initialTrip={Number.isInteger(trip) && config.tours[trip] ? trip : 0}
+      initialTrip={Math.max(0, trip)}
     />
   );
 }

@@ -3,8 +3,19 @@ import Image from "next/image";
 import { Alert } from "@mui/material";
 import { Bell, Eye, Mail } from "lucide-react";
 import { useAdmin } from "./client";
-import { trips } from "../trips";
-import { bangkokTime, money, photo, pickup } from "../passenger/model";
+import {
+  tourSlots,
+  tourRates,
+  tourTimes,
+  tourValidation,
+} from "../tour-catalog";
+import {
+  bangkokTime,
+  money,
+  photo,
+  pickup,
+  quotedMoney,
+} from "../passenger/model";
 import { reminderTime, renderTemplate, templateSample } from "../platform";
 import { amounts, calculate, schedule } from "../server/booking-rules";
 import type { Values } from "../server/settings";
@@ -19,31 +30,99 @@ type Props = {
   samples: Record<string, Record<string, string | number>>;
 };
 
+function useDiscountWindow(values: Values) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+  const scheduled = Date.parse(values.discountStart) > now;
+  const ended = Date.parse(values.discountEnd) <= now;
+  return {
+    scheduled,
+    ended,
+    current: values.discountEnabled && !scheduled && !ended,
+  };
+}
+
 function Tour({ values, tour }: Props) {
   const { lang, t } = useAdmin();
-  const route = { ...trips[tour], ...values.tours[tour] };
+  const route = values.tours[tour];
+  const { current } = useDiscountWindow(values);
+  const rates = tourRates({ ...values, discountEnabled: current }, route);
+  const complete = !tourValidation(route);
+  const fare = complete
+    ? amounts(calculate(rates, false, "WEB", route.minDays ?? 1))
+    : null;
   return (
     <article className={styles.tour}>
       <Image
         width={320}
         height={220}
+        unoptimized
         src={photo(route)}
         alt={route.place[lang]}
       />
       <div className={styles.content}>
         <b className={route.active ? styles.on : styles.off}>
-          {route.active
-            ? t("Available to book", "เปิดขาย")
-            : t("Hidden from travellers", "ปิดขาย")}
+          {route.archived
+            ? t("Archived", "เก็บเข้าคลัง")
+            : route.active
+              ? t("Available to book", "เปิดขาย")
+              : t("Hidden from travellers", "ปิดขาย")}
         </b>
         {[lang, 1 - lang].map((i) => (
           <div key={i} lang={i ? "th" : "en"}>
-            <strong>
+            <small>{route.place[i]}</small>
+            <strong className={styles.tourName}>
               {route.name[i].trim() || t("Missing title", "ยังไม่มีชื่อทัวร์")}
             </strong>
+            {route.description[i] && (
+              <p className={styles.body}>{route.description[i]}</p>
+            )}
             <p>{route.stops.map((s) => s[i].trim() || "—").join(" → ")}</p>
+            {route.plans.map((plan) => (
+              <p key={plan.id}>
+                <b>{plan.name[i]}</b> ·{" "}
+                {plan.stops.map((s) => s[i].trim() || "—").join(" → ")}
+              </p>
+            ))}
           </div>
         ))}
+        {fare && (
+          <>
+            <div className={styles.line}>
+              <strong>
+                {money(fare.total, lang)} {t("/ car", "/ คัน")}
+              </strong>
+              {fare.discountPercent > 0 && (
+                <b className={styles.on}>
+                  {t("Web discount", "ส่วนลดเว็บ")} {fare.discountPercent}%
+                </b>
+              )}
+            </div>
+            <small>
+              {route.minDays > 1 && (
+                <>
+                  {route.minDays} {t("days", "วัน")} ·{" "}
+                </>
+              )}
+              {t("Up to ", "สูงสุด ")}
+              {route.maxPassengers}
+              {t(" passengers", " คน")} · {route.durationMinutes}
+              {t(" min", " นาที")}
+            </small>
+            {tourSlots(route).map((slot) => {
+              const times = tourTimes(slot, route);
+              return (
+                <small key={slot}>
+                  {t("Meet", "นัดพบ")} {times.meetTime} · {t("Travel", "เดินทาง")}{" "}
+                  {times.departureTime}–{times.returnTime}
+                </small>
+              );
+            })}
+          </>
+        )}
       </div>
     </article>
   );
@@ -51,11 +130,7 @@ function Tour({ values, tour }: Props) {
 
 function Pricing({ values: v }: Props) {
   const { lang, t } = useAdmin();
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 15000);
-    return () => clearInterval(timer);
-  }, []);
+  const { scheduled, ended, current } = useDiscountWindow(v);
   if (
     v.discountStart &&
     v.discountEnd &&
@@ -79,12 +154,10 @@ function Pricing({ values: v }: Props) {
         )}
       </Alert>
     );
-  const scheduled = Date.parse(v.discountStart) > now;
-  const ended = Date.parse(v.discountEnd) <= now;
-  const current = v.discountEnabled && !scheduled && !ended;
   return (
     <>
       <small>
+        {t("Out-of-town charter · 1 day", "รถเหมาต่างจังหวัด · 1 วัน")} ·{" "}
         {!v.discountEnabled
           ? t("Discount off", "ปิดส่วนลด")
           : scheduled
@@ -93,43 +166,66 @@ function Pricing({ values: v }: Props) {
               ? t("Promotion ended", "โปรโมชันสิ้นสุดแล้ว")
               : t("Promotion active now", "อยู่ในช่วงโปรโมชัน")}
       </small>
+      {[v.contactPhone, v.contactPhone2].filter(Boolean).map((phone, i) => (
+        <small key={i}>{phone}</small>
+      ))}
       <div className={styles.grid}>
-        {[false, true].map((extra) => {
-          const web = amounts(calculate(v, extra, "WEB"));
-          const manual = amounts(calculate(v, extra, "ADMIN"));
-          const price = (n: number) => money(n, lang);
-          return (
-            <article key={String(extra)} className={styles.content}>
-              <strong>{pickup(extra, lang).name}</strong>
-              <small>
-                {price(web.baseFare)}
-                {extra && " + " + price(web.pickupFee)}
-              </small>
-              <div className={styles.line}>
-                <span>WEB · {t("Now", "ตอนนี้")}</span>
-                <b>{price(current ? web.total : manual.total)}</b>
-              </div>
-              {v.discountEnabled && (
-                <>
-                  {!current && (
-                    <div className={styles.line}>
-                      <span>WEB · {t("Promotion", "ช่วงโปรโมชัน")}</span>
-                      <b>{price(web.total)}</b>
-                    </div>
-                  )}
+        {(v.pickups?.filter((p) => p.active) ?? [undefined, undefined]).map(
+          (point, i) => {
+            const extra = point?.extra ?? Boolean(i);
+            const web = amounts(calculate(v, extra, "WEB"));
+            const manual = amounts(calculate(v, extra, "ADMIN"));
+            const price = (n: number) => money(n, lang);
+            const total = current ? web.total : manual.total;
+            return (
+              <article
+                key={point?.id ?? String(extra)}
+                className={styles.content}
+              >
+                <strong>{pickup(extra, lang, point).name}</strong>
+                <small>
+                  {price(web.baseFare)}
+                  {extra && " + " + price(web.pickupFee)}
+                </small>
+                <div className={styles.line}>
+                  <span>WEB · {t("Now", "ตอนนี้")}</span>
+                  <b>{price(total)}</b>
+                </div>
+                {v.usdRate > 0 && (
                   <small>
-                    {t("Web discount", "ส่วนลดเว็บ")} {web.discountPercent}% · −
-                    {price(web.discountAmount)}
+                    {quotedMoney(total, lang, v.usdRate)}{" "}
+                    {v.usdAuto && t("(manual fallback)", "(อัตราสำรอง)")}
                   </small>
-                </>
-              )}
-              <div className={styles.line}>
-                <span>ADMIN</span>
-                <b>{price(manual.total)}</b>
-              </div>
-            </article>
-          );
-        })}
+                )}
+                {v.depositPercent > 0 && v.depositPercent <= 100 && (
+                  <small>
+                    {t("Deposit preview", "ตัวอย่างเงินมัดจำ")} ·{" "}
+                    {price(Math.round(total * v.depositPercent) / 100)} ·{" "}
+                    {t("Collection off", "ปิดเรียกเก็บ")}
+                  </small>
+                )}
+                {v.discountEnabled && (
+                  <>
+                    {!current && (
+                      <div className={styles.line}>
+                        <span>WEB · {t("Promotion", "ช่วงโปรโมชัน")}</span>
+                        <b>{price(web.total)}</b>
+                      </div>
+                    )}
+                    <small>
+                      {t("Web discount", "ส่วนลดเว็บ")} {web.discountPercent}% · −
+                      {price(web.discountAmount)}
+                    </small>
+                  </>
+                )}
+                <div className={styles.line}>
+                  <span>ADMIN</span>
+                  <b>{price(manual.total)}</b>
+                </div>
+              </article>
+            );
+          },
+        )}
       </div>
     </>
   );
@@ -189,7 +285,8 @@ function Notification({ template, meta, samples }: Props) {
   );
 }
 
-function Reminders({ values: { reminders, leadMinutes } }: Props) {
+function Reminders({ values: { reminders, leadMinutes, tours } }: Props) {
+  const example = tours.find((r) => r.active);
   const { t, lang } = useAdmin();
   if (!reminders)
     return <p>{t("Trip reminders are off.", "ปิดการเตือนวันเดินทาง")}</p>;
@@ -205,12 +302,15 @@ function Reminders({ values: { reminders, leadMinutes } }: Props) {
         {t("Sample schedule · Bangkok time", "ตัวอย่างกำหนดการ · เวลาไทย")}
       </small>
       <div className={styles.grid}>
-        {(["morning", "late"] as const).map((slot) => {
-          const { meetingAt, meetTime } = schedule({
-            slot,
-            date: "2027-01-15",
-            extra: false,
-          });
+        {tourSlots(example).map((slot) => {
+          const { meetingAt, meetTime } = schedule(
+            {
+              slot,
+              date: "2027-01-15",
+              extra: false,
+            },
+            example,
+          );
           return (
             <div key={slot} className={styles.content}>
               <small>

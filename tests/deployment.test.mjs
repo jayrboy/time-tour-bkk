@@ -17,8 +17,11 @@ test("Vercel accepts a named TLS database without connecting during build", asyn
     const client = createClient(uri, "remote");
     assert.equal(client.db().databaseName, "timetourbkk");
     assert.equal(client.options.tls, true);
-    assert.equal(client.options.maxPoolSize, 5);
-    assert.equal(client.options.maxIdleTimeMS, 60000);
+    assert.equal(client.options.maxPoolSize, 3);
+    assert.equal(client.options.minPoolSize, 0);
+    assert.equal(client.options.maxConnecting, 1);
+    assert.equal(client.options.waitQueueTimeoutMS, 3000);
+    assert.equal(client.options.maxIdleTimeMS, 30000);
     await client.close();
   }
 });

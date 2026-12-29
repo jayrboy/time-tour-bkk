@@ -45,10 +45,15 @@ export function useResource<T>(action: string, route = "admin", interval = 0) {
   }, [action, lang, notify, route]);
   useEffect(() => {
     const initial = setTimeout(refresh, 0);
-    const timer = interval ? setInterval(refresh, interval) : undefined;
+    const onVisible = () => {
+      if (!document.hidden) void refresh();
+    };
+    const timer = interval ? setInterval(onVisible, interval) : undefined;
+    if (interval) document.addEventListener("visibilitychange", onVisible);
     return () => {
       clearTimeout(initial);
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [refresh, interval]);
   return { data, refresh };

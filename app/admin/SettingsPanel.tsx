@@ -12,7 +12,11 @@ import {
 import { useAdmin, useResource, useSave } from "./client";
 import { asBangkokInput, fromBangkokInput, localTime } from "../platform";
 import type { Values } from "../server/settings";
+import { normalizeTour, tourValidation } from "../tour-catalog";
+import { masterValidation } from "../master-data";
 import ConfigPreview from "./ConfigPreview";
+import MasterData from "./MasterData";
+import TourEditor from "./TourEditor";
 
 type Data = {
   active: { _id: number; values: Values; actor: string; createdAt: string };
@@ -44,9 +48,15 @@ function Editor({
 }) {
   const { lang, t, session } = useAdmin();
   const { active, draft } = data;
-  const [v, set] = useState<Values>({ ...active.values, ...draft?.patch });
+  const [v, set] = useState<Values>(() => {
+    const initial = { ...active.values, ...draft?.patch };
+    if (initial.tours.some((item) => item.id == null))
+      initial.tours = initial.tours.map(normalizeTour);
+    return initial;
+  });
   const [reason, setReason] = useState(draft?.reason || "");
   const [tour, setTour] = useState(0);
+  const [uploading, setUploading] = useState(false);
   const [index, select] = useState(0);
   const [confirm, confirmPublish] = useState(false);
   const { save, busy } = useSave(refresh);
@@ -68,19 +78,48 @@ function Editor({
     set({ ...v, ...values });
     confirmPublish(false);
   }
-  function updateTour(values: Partial<Values["tours"][number]>) {
-    edit({
-      tours: v.tours.map((s, i) => (i === tour ? { ...s, ...values } : s)),
-    });
-  }
+  const invalidTour = changes.includes("tours")
+    ? v.tours.find((route) => tourValidation(route))
+    : undefined;
+  const masterError =
+    v.provinces && v.pickups
+      ? masterValidation(v.provinces, v.pickups, v.tours)
+      : null;
+  const invalidRate =
+    changes.includes("usdRate") &&
+    !(
+      v.usdRate >= 1 &&
+      v.usdRate <= 1000 &&
+      Math.abs(v.usdRate * 100 - Math.round(v.usdRate * 100)) < 1e-7
+    );
+  const phones = ["contactPhone", "contactPhone2"] as const;
+  const invalidPhone = (value?: string) =>
+    !!value?.trim() &&
+    (!/^\+?[\d ()-]{6,24}$/.test(value.trim()) ||
+      !/^\d{6,15}$/.test(value.replace(/\D/g, "")));
+  const invalidDeposit =
+    changes.includes("depositPercent") &&
+    (!Number.isInteger(v.depositPercent) ||
+      v.depositPercent < 0 ||
+      v.depositPercent > 100);
+  const cannotSave =
+    busy ||
+    uploading ||
+    !!masterError ||
+    invalidRate ||
+    phones.some((key) => invalidPhone(v[key])) ||
+    invalidDeposit ||
+    !!invalidTour ||
+    !changes.length ||
+    reason.trim().length < 2;
   const toggle = (
-    key: "discountEnabled" | "ai" | "chat" | "qr" | "reminders",
+    key: "discountEnabled" | "ai" | "chat" | "qr" | "reminders" | "usdAuto",
     label: string,
   ) => (
     <FormControlLabel
       control={
         <Checkbox
-          checked={v[key]}
+          checked={!!v[key]}
           onChange={(e) => edit({ [key]: e.target.checked })}
         />
       }
@@ -88,7 +127,14 @@ function Editor({
     />
   );
   const number = (
-    key: "baseFare" | "extraFare" | "discount" | "quoteMinutes" | "leadMinutes",
+    key:
+      | "baseFare"
+      | "extraFare"
+      | "discount"
+      | "quoteMinutes"
+      | "leadMinutes"
+      | "usdRate"
+      | "depositPercent",
     label: string,
     min: number,
     max: number,
@@ -141,7 +187,19 @@ function Editor({
                 0.01,
               )}
             </div>
+            <small>
+              {t(
+                "Bangkok pickups are free. Expressway tolls, tollway charges and parking are excluded.",
+                "รับในกรุงเทพฯ ฟรี ราคาไม่รวมค่าทางด่วน ค่าทางยกระดับโทลล์เวย์ และค่าจอดรถ",
+              )}
+            </small>
             <h3>{t("Online booking discount", "ส่วนลดจองผ่านเว็บ")}</h3>
+            <small>
+              {t(
+                "Only out-of-town charters qualify. Bangkok and airport fares have no discount.",
+                "ใช้เฉพาะรถเหมาออกต่างจังหวัด ราคากรุงเทพฯ และรับส่งสนามบินไม่มีส่วนลด",
+              )}
+            </small>
             <div className="row">
               {toggle("discountEnabled", t("Enabled", "เปิดใช้งาน"))}
               {number("discount", t("Discount (%)", "ส่วนลด (%)"), 0, 100, 0.01)}
@@ -158,6 +216,81 @@ function Editor({
                   value={asBangkokInput(v[k])}
                   onChange={(e) =>
                     edit({ [k]: fromBangkokInput(e.target.value) })
+                  }
+                />
+              ))}
+            </div>
+            <h3>{t("Currency and deposits", "สกุลเงินและเงินมัดจำ")}</h3>
+            {toggle(
+              "usdAuto",
+              t(
+                "Use the daily Frankfurter exchange rate",
+                "ใช้อัตราแลกเปลี่ยนรายวันจาก Frankfurter",
+              ),
+            )}
+            <div className="row">
+              {number(
+                "usdRate",
+                t("THB per USD", "บาทต่อ 1 USD"),
+                1,
+                1000,
+                0.01,
+              )}
+              {number(
+                "depositPercent",
+                t("Deposit (%)", "เงินมัดจำ (%)"),
+                0,
+                100,
+              )}
+            </div>
+            <small>
+              {v.usdAuto
+                ? t(
+                    "If a daily rate is unavailable, the website uses this rate.",
+                    "หากดึงอัตรารายวันไม่ได้ ระบบจะใช้อัตราที่กำหนดนี้",
+                  )
+                : t(
+                    "The website uses this rate to display USD prices.",
+                    "เว็บไซต์ใช้อัตรานี้เพื่อแสดงราคาเป็น USD",
+                  )}
+            </small>
+            <Alert severity="info">
+              {t(
+                "Card payments are off. This percentage only sets the deposit amount. Enter 0 to disable deposits.",
+                "ยังไม่เปิดชำระผ่านบัตร เปอร์เซ็นต์นี้ใช้กำหนดยอดมัดจำเท่านั้น ใส่ 0 เพื่อปิดมัดจำ",
+              )}
+            </Alert>
+            {invalidRate && (
+              <Alert severity="warning">
+                {t(
+                  "Use 1–1,000 THB per USD with at most two decimals.",
+                  "กรอกอัตรา 1–1,000 บาทต่อ USD ทศนิยมไม่เกินสองตำแหน่ง",
+                )}
+              </Alert>
+            )}
+            {invalidDeposit && (
+              <Alert severity="warning">
+                {t(
+                  "Enter a whole percentage from 0 to 100.",
+                  "กรอกเปอร์เซ็นต์มัดจำเป็นจำนวนเต็มตั้งแต่ 0 ถึง 100",
+                )}
+              </Alert>
+            )}
+            <h3>{t("Public contact numbers", "เบอร์ติดต่อบนเว็บไซต์")}</h3>
+            <div className="row">
+              {phones.map((field, i) => (
+                <TextField
+                  key={field}
+                  type="tel"
+                  label={t("Contact phone ", "เบอร์ติดต่อ ") + (i + 1)}
+                  value={v[field] ?? ""}
+                  onChange={(e) => edit({ [field]: e.target.value })}
+                  slotProps={{ htmlInput: { maxLength: 25 } }}
+                  error={invalidPhone(v[field])}
+                  helperText={
+                    invalidPhone(v[field])
+                      ? t("Check the phone number.", "กรุณาตรวจสอบเบอร์ติดต่อ")
+                      : t("Leave blank to hide.", "เว้นว่างเพื่อซ่อน")
                   }
                 />
               ))}
@@ -208,56 +341,25 @@ function Editor({
             </p>
           </>
         )}
+        {area === "master-data" && (
+          <MasterData
+            values={v}
+            saved={active.values}
+            edit={edit}
+            busy={busy}
+          />
+        )}
         {area === "tours" && (
-          <>
-            <TextField
-              select
-              label={t("Tour", "ทัวร์")}
-              value={tour}
-              onChange={(e) => setTour(Number(e.target.value))}
-            >
-              {v.tours.map((s, i) => (
-                <MenuItem key={i} value={i}>
-                  {s.name[lang]}
-                </MenuItem>
-              ))}
-            </TextField>
-            <FormControlLabel
-              label={t("Published", "เปิดขาย")}
-              control={
-                <Checkbox
-                  checked={v.tours[tour].active}
-                  onChange={(e) => updateTour({ active: e.target.checked })}
-                />
-              }
-            />
-            {[v.tours[tour].name, ...v.tours[tour].stops].map((pair, row) => (
-              <div className="row" key={row}>
-                {pair.map((value, i) => (
-                  <TextField
-                    key={i}
-                    label={
-                      (row ? t("Stop ", "จุดที่ ") + row : t("Title", "ชื่อทัวร์")) +
-                      (i ? " · TH" : " · EN")
-                    }
-                    value={value}
-                    onChange={(e) => {
-                      const edited = pair.map((s, k) =>
-                        k === i ? e.target.value : s,
-                      );
-                      if (row === 0) updateTour({ name: edited });
-                      else
-                        updateTour({
-                          stops: v.tours[tour].stops.map((s, j) =>
-                            row === j + 1 ? edited : s,
-                          ),
-                        });
-                    }}
-                  />
-                ))}
-              </div>
-            ))}
-          </>
+          <TourEditor
+            values={v}
+            selected={tour}
+            select={setTour}
+            change={(tours) => edit({ tours })}
+            savedCount={active.values.tours.length}
+            uploading={uploading}
+            setUploading={setUploading}
+            busy={busy}
+          />
         )}
         {area === "notifications/templates" && (
           <>
@@ -311,6 +413,13 @@ function Editor({
         />
       </div>
       <div className="panel">
+        {masterError && <Alert severity="warning">{masterError[lang]}</Alert>}
+        {invalidTour && (
+          <Alert severity="warning">
+            {invalidTour.name[lang].trim() || t("New tour", "ทัวร์ใหม่")} ·{" "}
+            {tourValidation(invalidTour)?.[lang]}
+          </Alert>
+        )}
         <TextField
           label={t("Reason for change", "เหตุผลที่แก้ไข")}
           value={reason}
@@ -330,7 +439,7 @@ function Editor({
         )}
         <div className="actions">
           <Button
-            disabled={busy || !changes.length || reason.trim().length < 2}
+            disabled={cannotSave}
             variant="outlined"
             onClick={() => save("draft", payload)}
           >
@@ -338,7 +447,7 @@ function Editor({
           </Button>
           <Button
             variant="contained"
-            disabled={busy || !changes.length || reason.trim().length < 2}
+            disabled={cannotSave}
             onClick={() =>
               confirm ? save("publish", payload) : confirmPublish(true)
             }

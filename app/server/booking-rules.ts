@@ -1,16 +1,21 @@
 import { z } from "zod";
+import { defaultPickups, pickupIdFor, type Pickup } from "../master-data";
+import {
+  allSlots,
+  clockTime,
+  toMinutes,
+  tourTimes,
+  type CatalogTour,
+  type TourClock,
+} from "../tour-catalog";
 
-export type Channel = "WEB" | "ADMIN";
-export type PricingConfig = {
-  baseFare: number;
-  extraFare: number;
-  discountEnabled: boolean;
-  discount: number;
-};
+import { fareBreakdown, type PricingConfig, type Channel } from "../fares";
+export { amounts, type Money, type Channel } from "../fares";
 export type BookingPolicy = PricingConfig & {
   version: number;
   quoteMinutes: number;
-  tours: { active: boolean; name?: string[] }[];
+  pickups?: Pickup[];
+  tours: (Partial<CatalogTour> & { active: boolean })[];
 };
 
 export class BookingFault extends Error {
@@ -26,8 +31,9 @@ export class BookingFault extends Error {
 }
 
 export const dateSchema = z.iso.date();
-export const slotSchema = z.enum(["morning", "late"]);
+export const slotSchema = z.enum(allSlots);
 export const refSchema = z.string().regex(/^TTB-[A-Z0-9-]{6,40}$/);
+const identifier = z.string().regex(/^[a-z0-9-]{1,64}$/i);
 export const selectionSchema = z.object({
   trip: z.int().nonnegative(),
   date: dateSchema,
@@ -35,16 +41,47 @@ export const selectionSchema = z.object({
   children: z.int().nonnegative().default(0),
   slot: slotSchema.default("morning"),
   extra: z.boolean(),
-  service: z.enum(["private", "shared"]).default("private"),
+  service: z.literal("private").default("private"),
+  pickupId: identifier.optional(),
+  pickupAddress: z
+    .string()
+    .trim()
+    .min(3)
+    .max(200)
+    .regex(/^[^\r\n]+$/)
+    .optional(),
+  planId: identifier.optional(),
+  days: z.int().min(1).max(7).optional(),
 });
 export type Selection = z.infer<typeof selectionSchema>;
 
 export function selection(input: unknown) {
   const item = selectionSchema.parse(input);
   if (item.children >= item.count) throw new BookingFault("INVALID", {}, 400);
-  if (item.service === "private" && item.count > 4)
-    throw new BookingFault("CAPACITY", { capacity: 4 });
+  if (item.count > 4) throw new BookingFault("CAPACITY", { capacity: 4 });
   return item;
+}
+
+export function resolvePickup(policy: BookingPolicy, choice: Selection) {
+  const id = pickupIdFor(choice);
+  const entry = (policy.pickups ?? defaultPickups).find(
+    (p) => p.id === id && p.active,
+  );
+  if (!entry) throw new BookingFault("CLOSED");
+  // Old stand-alone policies had just a binary pickup charge.
+  const extra = policy.pickups ? entry.extra : choice.extra;
+  if (
+    extra !== choice.extra ||
+    (policy.tours[choice.trip]?.kind === "airport" && id !== "hotel")
+  )
+    throw new BookingFault("INVALID", {}, 400);
+  if (id === "hotel") {
+    const address = choice.pickupAddress;
+    if (!address) throw new BookingFault("INVALID", {}, 400);
+    return { pickupId: id, pickup: [address, address] };
+  }
+  if (choice.pickupAddress) throw new BookingFault("INVALID", {}, 400);
+  return { pickupId: id, pickup: entry.name, pickupPoint: entry.point };
 }
 
 export const contactSchema = z.object({
@@ -76,14 +113,10 @@ export function calculate(
   rates: PricingConfig,
   extra: boolean,
   channel: Channel,
+  days = 1,
 ) {
-  const base = Math.round(rates.baseFare * 100);
-  const pickup = extra ? Math.round(rates.extraFare * 100) : 0;
-  const subtotal = base + pickup;
-  const bps =
-    channel === "WEB" && rates.discountEnabled
-      ? Math.round(rates.discount * 100)
-      : 0;
+  const fare = fareBreakdown(rates, extra, channel, days);
+  const { base, pickup, subtotal, bps } = fare;
   if (
     !Number.isSafeInteger(subtotal * 10000 + 5000) ||
     base <= 0 ||
@@ -93,34 +126,24 @@ export function calculate(
     bps > 10000
   )
     throw new BookingFault("PRICE_PENDING");
-  const discount = Math.floor((subtotal * bps + 5000) / 10000);
-  return { base, pickup, subtotal, bps, discount, total: subtotal - discount };
+  return fare;
 }
-export type Money = ReturnType<typeof calculate>;
-export function amounts(price: Money) {
-  return {
-    baseFare: price.base / 100,
-    pickupFee: price.pickup / 100,
-    subtotal: price.subtotal / 100,
-    discountPercent: price.bps / 100,
-    discountAmount: price.discount / 100,
-    total: price.total / 100,
-  };
-}
-
 export const dayInBangkok = (now: Date) =>
   new Date(+now + 7 * 3600000).toISOString().slice(0, 10);
 export const dayAfter = (date: string, days = 1) =>
   new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
 const instant = (date: string, time: string) =>
   new Date(date + "T" + time + ":00+07:00");
-export function schedule({
-  date,
-  slot,
-  extra,
-}: Pick<Selection, "date" | "slot" | "extra">) {
-  const [meetTime, departureTime, returnTime] =
-    slot === "late" ? ["08:00", "08:30", "19:00"] : ["07:00", "07:30", "18:00"];
+export function schedule(
+  {
+    date,
+    slot,
+    extra,
+    days = 1,
+  }: Pick<Selection, "date" | "slot" | "extra" | "days">,
+  tour?: TourClock,
+) {
+  const { meetTime, departureTime, returnTime } = tourTimes(slot, tour);
   const meetingAt = instant(date, meetTime);
   return {
     meetingAt,
@@ -128,14 +151,14 @@ export function schedule({
     departureTime,
     returnTime,
     departureAt: instant(date, departureTime),
-    returnAt: instant(date, returnTime),
+    returnAt: instant(dayAfter(date, days - 1), returnTime),
     pickup: extra
       ? ["Siam BTS exit 2", "BTS สยาม ทางออก 2"]
       : ["Victory Monument BTS exit 1", "BTS อนุสาวรีย์ชัยสมรภูมิ ทางออก 1"],
     cutoffAt: new Date(+meetingAt - 15 * 60000),
-    // The UAT car needs 15 minutes to prepare and 15 minutes to turn around.
-    start: slot === "late" ? "07:45" : "06:45",
-    end: slot === "late" ? "19:15" : "18:15",
+    // The car needs 15 minutes to prepare and 15 minutes to turn around.
+    start: clockTime(toMinutes(meetTime) - 15),
+    end: clockTime(toMinutes(returnTime) + 15),
   };
 }
 
@@ -154,7 +177,10 @@ export function departureToken({
 }: Pick<Selection, "date" | "trip" | "slot">) {
   return ["run", date, trip, slot].join(":");
 }
-export function bookingLocks(choice: Selection) {
-  const { start, end } = schedule(choice);
-  return [departureToken(choice), ...minutes(choice.date, start, end)];
+export function bookingLocks(choice: Selection, tour?: TourClock) {
+  const { start, end } = schedule(choice, tour);
+  return Array.from({ length: choice.days ?? 1 }, (_, i) => {
+    const date = dayAfter(choice.date, i);
+    return [departureToken({ ...choice, date }), ...minutes(date, start, end)];
+  }).flat();
 }

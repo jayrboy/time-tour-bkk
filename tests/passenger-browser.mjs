@@ -36,7 +36,7 @@ try {
   );
   await page.route("**/api/trips", (route) => {
     const action = route.request().postDataJSON().action;
-    if (!["list", "availability"].includes(action)) {
+    if (!["list", "availability", "availabilityBatch"].includes(action)) {
       errors.push("Unexpected operation " + action);
       return route.abort();
     }
@@ -65,8 +65,13 @@ try {
   };
   await page.goto(root, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Find tours" }).waitFor();
+  // The catalogue can contain multiple screens of lazy-loaded tour covers.
+  // Only images already visible in the initial viewport affect this snapshot.
   await page.waitForFunction(() =>
-    [...document.images].every((i) => i.complete),
+    [...document.images].every(
+      (img) =>
+        img.getBoundingClientRect().top >= window.innerHeight || img.complete,
+    ),
   );
   await snapshot("home");
   await page.setViewportSize({ width: 360, height: 800 });
@@ -77,6 +82,16 @@ try {
   await snapshot("thai");
   await page.goto(root + "/en", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Find tours" }).waitFor();
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Notifications", exact: true })
+      .count(),
+    0,
+  );
+  await page.getByRole("button", { name: "My trips" }).click();
+  await page.getByText(/No bookings on this device/).waitFor();
+  assert.equal(await page.locator(".tt-content details").count(), 1);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("combobox", { name: "Destination" }).fill("Ayut");
   await page.getByRole("option", { name: "Ayutthaya" }).click();
   assert.equal(await page.locator(".tt-card").count(), 1);
@@ -107,19 +122,22 @@ try {
   });
   assert.equal(
     markers,
-    6,
+    await page.locator(".tt-schedule li").count(),
     "opening a previously hidden phone map fits every stop",
   );
   await snapshot("no-tiles");
-  await page.locator(".tt-options [value=shared]").click();
-  await page.getByText("Ask for a quote", { exact: true }).last().waitFor();
-  await snapshot("shared");
-  await page.locator(".tt-options [value=private]").click();
-  await page.locator(".tt-options > label.tt-box select").selectOption("1");
+  assert.equal(await page.locator(".tt-options [value=shared]").count(), 0);
+  await page
+    .getByRole("combobox", { name: "Pickup point" })
+    .selectOption("hotel");
+  await page.locator("#tt-hotel-address").fill("Bangkok hotel");
   await page.locator(".tt-total").scrollIntoViewIfNeeded();
   await snapshot("private");
   await page.locator(".tt-dialog-head .tt-language").click();
-  await page.getByText("ยอดสุทธิหลังหักส่วนลด").waitFor();
+  await page
+    .locator(".tt-total")
+    .getByText(/ยอดสุทธิ/)
+    .waitFor();
   await snapshot("private-th");
   assert.deepEqual(errors, []);
   // Hold the first list response to reproduce an immediate deep-link action on a new device.
@@ -136,7 +154,7 @@ try {
   await direct.route("**/api/**", async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
-    if (path === "/api/public") return route.continue();
+    if (req.method() === "GET") return route.continue();
     const action = req.method() === "POST" ? req.postDataJSON()?.action : "";
     if (path === "/api/trips" && action === "list") {
       lists++;
@@ -146,6 +164,14 @@ try {
     }
     if (action === "availability")
       return route.fulfill({ json: { status: "OK", available: true } });
+    if (action === "availabilityBatch")
+      return route.fulfill({
+        json: {
+          rows: req
+            .postDataJSON()
+            .trips.map(() => ({ status: "OK", available: true })),
+        },
+      });
     if (!ready) early.push(path + " " + action);
     return route.fulfill({
       json:

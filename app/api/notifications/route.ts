@@ -9,6 +9,8 @@ import {
   updateVerifiedEmail,
 } from "../../server/booking";
 import { guestNotices, markRead, resend } from "../../server/notifications";
+import { emailSettings, submitEmail } from "../../server/email";
+import { deliveryStatus } from "../../server/email-provider";
 import config from "../../server/communication.json";
 import { renderTemplate } from "../../platform";
 const codes = db.collection<{
@@ -48,7 +50,8 @@ export async function POST(req: NextRequest) {
       const [r] = await guestRows(owner, ref);
       if (!r || !(await rateLimit("resend:" + ref, 3, 600)))
         return reply({ error: "LIMIT" }, 429);
-      await resend(r, z.uuid().parse(body.key));
+      if (!(await resend(r, z.uuid().parse(body.key))))
+        return reply({ error: "UNAVAILABLE" }, 503);
       return reply({ ok: true });
     }
     const email = z
@@ -66,6 +69,10 @@ export async function POST(req: NextRequest) {
         !(await rateLimit("mail:" + email, 5, 600))
       )
         return reply({ error: "LIMIT" }, 429);
+      const profile = await emailSettings();
+      const delivery = deliveryStatus(profile.value);
+      if (delivery === "BLOCKED" || delivery === "OFF")
+        return reply({ error: "UNAVAILABLE" }, 503);
       const [r] =
         mode === "recover"
           ? await bookingRows({ ref, email })
@@ -73,27 +80,38 @@ export async function POST(req: NextRequest) {
       if (r) {
         const code = String(randomInt(100000, 1000000));
         const expiresAt = new Date(Date.now() + 600000);
-        const mail = db.collection("verificationMailbox");
-        await Promise.all(
-          [mail, codes].map((c) =>
-            c.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
-          ),
-        );
+        await codes.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+        const hash = digest(_id + code);
         await codes.replaceOne(
           { _id },
-          { hash: digest(_id + code), remaining: 5, expiresAt },
+          { hash, remaining: 5, expiresAt },
           { upsert: true },
         );
         const template =
           config.verificationEmail.templates[lang ? "th-TH" : "en-GB"];
-        await mail.insertOne({
-          to: email,
-          ref,
-          subject: template.subject,
-          body: renderTemplate(template.body, { code, minutes: 10 }),
-          createdAt: new Date(),
-          expiresAt,
-        });
+        const text = renderTemplate(template.body, { code, minutes: 10 });
+        if (delivery === "SIMULATE") {
+          const mail = db.collection("verificationMailbox");
+          await mail.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+          await mail.insertOne({
+            to: email,
+            ref,
+            subject: template.subject,
+            body: text,
+            createdAt: new Date(),
+            expiresAt,
+          });
+        } else {
+          // Never store real codes in plaintext or expose account existence.
+          const result = await submitEmail(profile, {
+            id: "verify/" + crypto.randomUUID(),
+            to: email,
+            subject: template.subject,
+            text,
+          });
+          if (!["ACCEPTED", "TIMEOUT"].includes(result.status))
+            await codes.deleteOne({ _id, hash });
+        }
       }
       return reply({ ok: true });
     }

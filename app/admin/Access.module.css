@@ -1,0 +1,162 @@
+.panel {
+  background: white;
+  border: 1px solid #d9e3dc;
+  border-radius: 16px;
+  overflow: hidden;
+  min-width: 0;
+}
+.header,
+.header h3,
+.status,
+.locked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.header {
+  padding: 20px 22px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.header h3 {
+  font-size: 18px;
+}
+.you {
+  font-size: 13px;
+  background: #e4f4ed;
+  color: #096052;
+  border-radius: 16px;
+  padding: 4px 10px;
+}
+.you {
+  margin-left: 8px;
+}
+.scroll {
+  overflow: auto;
+}
+.panel table {
+  width: 100%;
+  border-spacing: 0;
+  text-align: left;
+  font-size: 15px;
+}
+.panel td,
+.panel th {
+  border-top: 1px solid #e2ece6;
+  padding: 15px 20px;
+}
+.panel thead th {
+  background: #f1f6f3;
+  color: #44685e;
+  font-size: 14px;
+}
+.panel th:last-child,
+.panel td:last-child {
+  text-align: right;
+}
+.locked,
+.controls {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+.locked {
+  font-size: 14px;
+  color: #61746c;
+}
+.panel .name {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  margin-top: 4px;
+}
+.panel th:first-child {
+  max-width: 220px;
+  overflow-wrap: anywhere;
+}
+.status {
+  display: inline-flex;
+  font-weight: 500;
+  background: #edf0ef;
+  color: #56655f;
+  border-radius: 20px;
+  font-size: 13px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+.status:before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.status[data-on="true"] {
+  color: #006757;
+  background: #e4f4ed;
+}
+.panel tbody tr:hover {
+  background: #f8fbfa;
+}
+@media (max-width: 1060px) {
+  .panel td,
+  .panel th {
+    padding: 12px 9px;
+  }
+}
+@media (max-width: 620px) {
+  .header {
+    padding: 14px 10px;
+    gap: 12px;
+  }
+  .header h3 {
+    font-size: 16px;
+    flex-wrap: wrap;
+  }
+  .panel td,
+  .panel th {
+    padding: 12px 4px;
+  }
+  .panel tr th:first-child {
+    padding-left: 10px;
+    max-width: 90px;
+  }
+  .panel th:last-child {
+    padding-right: 9px;
+  }
+  .panel table,
+  .panel thead th {
+    font-size: 12px;
+  }
+  .status {
+    font-size: 12px;
+    padding: 3px 6px;
+    gap: 3px;
+  }
+  .status:before {
+    display: none;
+  }
+  .panel .you {
+    display: block;
+    margin: 2px 0 0;
+    width: fit-content;
+    font-size: 11px;
+    padding: 2px 6px;
+  }
+  .panel .name {
+    font-size: 12px;
+  }
+  .controls {
+    gap: 0;
+  }
+  .controls button {
+    padding: 8px;
+  }
+  .locked {
+    justify-content: center;
+  }
+  .locked span {
+    display: none;
+  }
+}

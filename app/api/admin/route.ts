@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { login, logout, staff, users, setRole } from "../../server/auth";
+import { login, logout, staff, users, changeAccount } from "../../server/auth";
 import { db } from "../../server/db";
+import { emailStatus } from "../../server/email";
+import { storageStatus } from "../../server/storage";
 import { environment, secureRequest } from "../../server/hosting";
 import {
   allowed,
@@ -19,7 +21,6 @@ import {
   publishNews,
   withdrawNews,
 } from "../../server/notifications";
-import { roles } from "../../platform";
 import config from "../../server/communication.json";
 
 const json = (value: object, status = 200) =>
@@ -30,8 +31,11 @@ const json = (value: object, status = 200) =>
 const denied = () => json({ error: "FORBIDDEN" }, 403);
 const audit = db.collection("auditLogs");
 export async function POST(req: NextRequest) {
-  if (!req.headers.get("content-type")?.startsWith("application/json"))
+  if (
+    req.headers.get("content-type")?.split(";")[0].trim() !== "application/json"
+  )
     return json({}, 415);
+  if (req.headers.get("sec-fetch-site") === "cross-site") return denied();
   try {
     const body = await req.json();
     if (
@@ -106,22 +110,22 @@ export async function POST(req: NextRequest) {
       return json({
         latency: Math.round(performance.now() - start),
         environment,
-        email: "mock-email · SIMULATE",
+        email: await emailStatus(),
         ai: "Rules-based",
       });
     }
     if (!admin) return denied();
     let target: string;
     switch (action) {
+      case "storage":
+        return json(await storageStatus());
       case "accounts":
         return json({ items: await users() });
       case "role":
-        target = z.string().parse(body.id);
-        await setRole(
-          target,
-          z.enum(roles).parse(body.role),
-          z.boolean().parse(body.enabled),
-        );
+      case "createAccount":
+      case "updateAccount":
+      case "deleteAccount":
+        target = await changeAccount(user, body);
         break;
       case "signs":
         return json({ items: await allSigns() });
@@ -153,7 +157,9 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     const error = e instanceof Error ? e.message : "";
     if (error === "FORBIDDEN") return denied();
-    if (error === "STALE") return json({ error }, 409);
+    if (error === "STALE" || error === "ACCOUNT_EXISTS")
+      return json({ error }, 409);
+    if (error === "LIMIT") return json({ error }, 429);
     if (
       ["UNCHANGED", "INVALID", "UNKNOWN_VARIABLE", "INVALID_TEMPLATE"].includes(
         error,

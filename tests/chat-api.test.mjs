@@ -47,8 +47,7 @@ test(
       date: "2034-01-15",
       count: 3,
       children: 1,
-      extra: true,
-      shared: false,
+      extra: false,
       slot: "morning",
     };
     async function actor(id) {
@@ -75,13 +74,27 @@ test(
       op: "send",
       mode: "BOT",
       room,
-      text: "ผู้ใหญ่ 2 เด็ก 1 รับจุดพิเศษ รถเหมาต่างกันเท่าไร",
+      text: "ผู้ใหญ่ 2 เด็ก 1 รับที่สยาม รถเหมาเท่าไร",
       lang: 1,
       choice,
       key: randomUUID(),
     };
     const first = await (await post(guest, question)).json();
-    assert.equal(first.room.messages.at(-1).reply.card.total, 2970);
+    const ai = first.room.messages.at(-1).reply;
+    assert.equal(ai.lang, 0);
+    assert.equal(ai.choice.pickupId, "1");
+    assert.equal(ai.card.total, 2700);
+    assert.equal(ai.departures.length, 5);
+    assert.equal(
+      (
+        await post(guest, {
+          ...question,
+          key: randomUUID(),
+          choice: { ...choice, pickupAddress: "hidden hotel" },
+        })
+      ).status,
+      400,
+    );
     assert.equal(
       (await (await post(guest, question)).json()).room.messages.length,
       2,
@@ -209,9 +222,65 @@ test(
       (await post(guest, { op: "resume", room, key: randomUUID() })).status,
       200,
     );
+    await db.collection("configVersions").insertOne({
+      _id: 2,
+      values: {
+        ...defaults,
+        pickups: [
+          ...defaults.pickups,
+          {
+            ...defaults.pickups[0],
+            id: "pier",
+            name: ["East Pier", "ท่าเรือตะวันออก"],
+            bangkok: false,
+            extra: true,
+          },
+        ],
+      },
+    });
+    const changed = {
+      ...choice,
+      slot: "last",
+      pickupId: "pier",
+      days: 2,
+      planId: "alternate",
+    };
+    const quote = await (
+      await post(guest, {
+        ...question,
+        key: randomUUID(),
+        choice: changed,
+        text: "เช็กราคารถเหมา",
+      })
+    ).json();
+    const card = quote.room.messages.at(-1).reply;
+    assert.equal(card.choice.pickupId, "pier");
+    assert.equal(card.choice.extra, true);
+    assert.equal(card.card.total, 5670);
+    assert.match(card.text, /East Pier/);
+    assert.equal(
+      (
+        await post(guest, {
+          ...handoff,
+          key: randomUUID(),
+          choice: { ...choice, pickupId: "unknown" },
+        })
+      ).status,
+      400,
+    );
+    const moved = await (
+      await post(guest, { ...handoff, key: randomUUID(), choice: card.choice })
+    ).json();
+    assert.match(moved.room.context, /ท่าเรือตะวันออก/);
+    assert.match(moved.room.context, /09:30/);
+    assert.match(moved.room.context, /2 วัน/);
+    assert.equal(
+      (await post(guest, { op: "resume", room, key: randomUUID() })).status,
+      200,
+    );
     await db
       .collection("configVersions")
-      .insertOne({ _id: 2, values: { ...defaults, ai: false } });
+      .insertOne({ _id: 3, values: { ...defaults, ai: false } });
     assert.equal(
       (await post(guest, { ...question, key: randomUUID() })).status,
       409,
@@ -222,7 +291,7 @@ test(
     );
     await db
       .collection("configVersions")
-      .insertOne({ _id: 3, values: { ...defaults, chat: false } });
+      .insertOne({ _id: 4, values: { ...defaults, chat: false } });
     assert.equal(
       (await post(guest, { ...support, key: randomUUID() })).status,
       403,

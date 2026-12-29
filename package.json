@@ -15,6 +15,11 @@
     "test:replica": "node tests/booking-replica.mjs",
     "test:browser": "node tests/passenger-browser.mjs",
     "test:qr": "node tests/qr-browser.mjs",
+    "test:master": "node tests/master-browser.mjs",
+    "test:tours": "node tests/admin-tours-browser.mjs && node tests/passenger-tours-browser.mjs",
+    "test:email": "node tests/email-browser.mjs",
+    "test:reviews": "node tests/reviews-browser.mjs",
+    "test:access": "node tests/admin-access-browser.mjs",
     "test:previews": "node tests/config-preview-browser.mjs && node tests/news-preview-browser.mjs",
     "dev": "next dev",
     "build": "next build",
@@ -38,6 +43,7 @@
     "qrcode": "^1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "sharp": "0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

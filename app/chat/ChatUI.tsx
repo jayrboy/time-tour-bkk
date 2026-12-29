@@ -60,9 +60,7 @@ function Offer({ msg, onSelect }: { msg: Message; onSelect: Select }) {
             <Button
               size="small"
               key={d.slot}
-              onClick={() =>
-                onSelect({ ...choice, slot: d.slot, shared: false }, "detail")
-              }
+              onClick={() => onSelect({ ...choice, slot: d.slot }, "detail")}
             >
               {t("Meet ", "นัด ")}
               {d.meetTime} · {d.departureTime}–{d.returnTime}
@@ -72,14 +70,18 @@ function Offer({ msg, onSelect }: { msg: Message; onSelect: Select }) {
       )}
       {card && (
         <div className={styles.offer}>
-          <div>
-            {t("Group subtotal", "รวมค่ารับ")}
-            <b>{money(card.subtotal, lang)}</b>
-          </div>
-          <div>
-            {t("Online discount", "ส่วนลดออนไลน์")} ({card.discountPercent}%)
-            <b>−{money(card.discountAmount, lang)}</b>
-          </div>
+          {card.discountPercent > 0 && (
+            <>
+              <div>
+                {t("Group subtotal", "รวมค่ารับ")}
+                <b>{money(card.subtotal, lang)}</b>
+              </div>
+              <div>
+                {t("Online discount", "ส่วนลดออนไลน์")} ({card.discountPercent}%)
+                <b>−{money(card.discountAmount, lang)}</b>
+              </div>
+            </>
+          )}
           <div>
             {t("Total", "ยอดสุทธิ")}
             <b>{money(card.total, lang)}</b>

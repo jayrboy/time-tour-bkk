@@ -1,11 +1,19 @@
-export type Tour = {
-  name: string[];
-  place: string[];
-  image: string;
-  stops: string[][];
-  active: boolean;
-};
+import {
+  tourSlots,
+  type TourSlot,
+  tourRates,
+  tourTimes,
+  type CatalogTour,
+} from "../tour-catalog";
+import { defaultPickups, type MasterItem, type Pickup } from "../master-data";
+
+import { fareBreakdown, amounts } from "../fares";
+export type Tour = CatalogTour;
 export type Config = {
+  usdRate?: number;
+  usdDate?: string;
+  contactPhone?: string;
+  contactPhone2?: string;
   discount: number;
   discountEnabled: boolean;
   baseFare: number;
@@ -13,32 +21,42 @@ export type Config = {
   version: number;
   ai: boolean;
   chat: boolean;
+  emailLive?: boolean;
+  emailUnavailable?: boolean;
   offline?: boolean;
   tours: Tour[];
+  pickups?: Pickup[];
+  provinces?: MasterItem[];
 };
-export type Slot = "morning" | "late";
+export type Slot = TourSlot;
 export type Choice = {
   trip: number;
   date: string;
   count: number;
   children: number;
   extra: boolean;
-  shared: boolean;
+  pickupId?: string;
+  days?: number;
+  planId?: string;
   slot: Slot;
 };
-export type Fare = {
-  baseFare: number;
-  pickupFee: number;
-  subtotal: number;
-  discountPercent: number;
-  discountAmount: number;
-  total: number;
+export type Fare = ReturnType<typeof amounts>;
+type PickupSnapshot = {
+  pickupAddress?: string;
+  pickupId?: string;
+  pickup?: string[];
+  pickupPoint?: Point;
 };
-export type Quote = Fare & {
-  checkedAt: string;
-  expiresAt: string;
-  quoteId: string;
-};
+export type Quote = Fare &
+  PickupSnapshot & {
+    planName?: string[];
+    checkedAt: string;
+    expiresAt: string;
+    quoteId: string;
+    meetTime: string;
+    departureTime: string;
+    returnTime: string;
+  };
 export type Availability = {
   available: boolean;
   status: string;
@@ -46,11 +64,12 @@ export type Availability = {
   alternativeDate?: string;
   error?: string;
 };
-export type Booking = Omit<Choice, "shared"> &
+export type Booking = Choice &
+  PickupSnapshot &
   Fare & {
     tourName?: string[];
+    planName?: string[];
     ref: string;
-    service: "private" | "shared";
     status: "CONFIRMED" | "CANCELLED";
     payment: "UNPAID";
     meetTime: string;
@@ -80,12 +99,32 @@ export function validDay(value: string) {
 }
 export const dayAfter = (date: string) =>
   new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10);
-export function firstDeparture(now: Date): { minDate: string; slot: Slot } {
+export function firstDeparture(
+  now: Date,
+  tour?: Tour,
+): { minDate: string; slot: Slot } {
   const bangkok = new Date(now.getTime() + 7 * 3600000).toISOString();
-  const date = bangkok.slice(0, 10),
-    time = bangkok.slice(11, 16);
-  if (time >= "07:45") return { minDate: dayAfter(date), slot: "morning" };
-  return { minDate: date, slot: time >= "06:45" ? "late" : "morning" };
+  const date = bangkok.slice(0, 10);
+  for (const slot of tourSlots(tour)) {
+    const { meetTime } = tourTimes(slot, tour);
+    const meeting = Date.parse(date + "T" + meetTime + ":00+07:00");
+    if (+now < meeting - 15 * 60000) return { minDate: date, slot };
+  }
+  return { minDate: dayAfter(date), slot: "morning" };
+}
+
+export function duration(tour: Tour, lang: number) {
+  const t = tr(lang);
+  if (tour.kind === "airport") return t("One way", "เที่ยวเดียว");
+  const minutes = tour.durationMinutes ?? 510;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return (
+    hours +
+    " " +
+    t(hours === 1 ? "hour" : "hours", "ชม.") +
+    (rest ? " " + rest + t(" min", " นาที") : "")
+  );
 }
 export const calendarDate = (date: string, lang: number) =>
   new Intl.DateTimeFormat(lang ? "th-TH" : "en-GB", {
@@ -107,36 +146,42 @@ export function money(baht: number, lang: number) {
   });
   return lang ? amount + " บาท" : "THB " + amount;
 }
-// Display-only estimate. The review and receipt always use the server's snapshot.
-export function preview(config: Config, extra: boolean): Fare {
-  const { baseFare } = config;
-  const pickupFee = extra ? config.extraFare : 0;
-  const discountPercent = config.discountEnabled ? config.discount : 0;
-  const sub = Math.round(baseFare * 100) + Math.round(pickupFee * 100);
-  const discount = Math.floor(
-    (sub * Math.round(discountPercent * 100) + 5000) / 10000,
+export function quotedMoney(baht: number, lang: number, rate?: number) {
+  if (!rate || rate <= 0) return money(baht, lang);
+  return (
+    "≈ USD " +
+    (baht / rate).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
   );
-  return {
-    baseFare,
-    pickupFee,
-    subtotal: sub / 100,
-    discountPercent,
-    discountAmount: discount / 100,
-    total: (sub - discount) / 100,
-  };
+}
+export function travelDates(date: string, days: number, lang: number) {
+  const start = calendarDate(date, lang);
+  if (days <= 1) return start;
+  const end = new Date(Date.parse(date) + (days - 1) * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  return start + " – " + calendarDate(end, lang);
+}
+// Display-only estimate. The review and receipt always use the server's snapshot.
+export function preview(
+  config: Config,
+  extra: boolean,
+  tour?: Tour,
+  days = tour?.minDays ?? 1,
+): Fare {
+  const rates = tour ? tourRates(config, tour) : config;
+  return amounts(fareBreakdown(rates, extra, "WEB", days));
 }
 export function availabilityKey({
   date,
   count,
-  shared,
   slot,
-}: Pick<Choice, "date" | "count" | "shared" | "slot">) {
-  return [date, count, shared, slot].join(":");
+}: Pick<Choice, "date" | "count" | "slot">) {
+  return [date, count, slot].join(":");
 }
-export const rowTimes = (slot: Slot) =>
-  slot === "late"
-    ? { meetTime: "08:00", departureTime: "08:30", returnTime: "19:00" }
-    : { meetTime: "07:00", departureTime: "07:30", returnTime: "18:00" };
+export const rowTimes = tourTimes;
 
 export type Point = [number, number];
 export type Stop = {
@@ -145,146 +190,75 @@ export type Stop = {
   description: string;
   point: Point;
 };
-export function pickup(extra: boolean, lang: number) {
-  const t = tr(lang);
-  return extra
-    ? {
-        name: t("Siam BTS, Exit 2", "BTS สยาม ทางออก 2"),
-        point: [13.7456, 100.5343] as Point,
-      }
-    : {
-        name: t("Victory Monument BTS, Exit 1", "BTS อนุสาวรีย์ชัยสมรภูมิ ทางออก 1"),
-        point: [13.7627, 100.5373] as Point,
-      };
+export function pickup(
+  extra: boolean,
+  lang: number,
+  item?: Pickup,
+  snapshot?: PickupSnapshot,
+) {
+  // Legacy bookings only recorded a surcharge flag. Their original pickup
+  // coordinates are independent of any later edits to the master list.
+  const source = item ?? defaultPickups[extra ? 1 : 0];
+  return {
+    name: snapshot?.pickup?.[lang] || source.name[lang],
+    point: snapshot?.pickupPoint ?? source.point,
+  };
 }
 export const mapURL = (point: Point) =>
   "https://www.google.com/maps/search/?api=1&query=" + point.join(",");
-export const photo = (tour: Tour) =>
-  ({
-    thailand: "/ayutthaya.webp",
-    sea: "/pattaya.webp",
-    bangkok: "/bangkok.jpg",
-  })[tour.image] ?? "/bangkok.jpg";
+export const photo = (tour: Pick<Tour, "image">) =>
+  tour.image.startsWith("/api/tour-images/") ||
+  tour.image.startsWith("/api/covers/")
+    ? tour.image
+    : ({
+        thailand: "/ayutthaya.webp",
+        sea: "/pattaya.webp",
+        bangkok: "/bangkok.jpg",
+      }[tour.image] ?? "/bangkok.jpg");
 
-// Sample itinerary locations, in display order. They are never used to calculate fares.
-export const locations: Point[][] = [
-  [
-    [14.3568, 100.5677],
-    [14.3558, 100.5583],
-    [14.3557, 100.5743],
-    [14.3431, 100.5417],
-  ],
-  [
-    [13.7465, 100.4928],
-    [13.7437, 100.4888],
-    [13.7464, 100.4908],
-    [13.7396, 100.5101],
-  ],
-  [
-    [12.9383, 100.8832],
-    [12.9203, 100.8637],
-    [12.9167, 100.8685],
-    [12.8904, 100.8749],
-  ],
-];
 export function itinerary(
   tour: Tour,
-  trip: number,
-  extra: boolean,
-  slot: Slot,
+  choice: Pick<Choice, "extra" | "slot" | "pickupId" | "planId">,
   lang: number,
+  item?: Pickup,
+  snapshot?: PickupSnapshot,
 ): Stop[] {
   const t = tr(lang);
-  const origin = pickup(extra, lang);
-  const { meetTime, departureTime, returnTime } = rowTimes(slot);
-  const times =
-    slot === "late"
-      ? ["10:00–11:30", "12:00–13:00", "13:15–14:30", "15:00–17:00"]
-      : ["09:00–10:30", "11:00–12:00", "12:15–13:30", "14:00–16:00"];
-  const activities =
-    [
-      [
-        t(
-          "Walk among the brick ruins and look for the Buddha head in tree roots.",
-          "เดินชมซากโบราณสถานและเศียรพระในรากไม้",
-        ),
-        t("Visit the three royal chedis.", "ชมเจดีย์หลวงสามองค์"),
-        t(
-          "Explore the riverside temple before the journey back.",
-          "ชมวัดริมแม่น้ำก่อนเดินทางกลับ",
-        ),
-      ],
-      [
-        t(
-          "See the reclining Buddha and temple courtyards.",
-          "ชมพระนอนและลานวัด",
-        ),
-        t(
-          "Explore the riverside temple and its tiled spires.",
-          "ชมปรางค์ประดับกระเบื้องริมแม่น้ำ",
-        ),
-        t(
-          "Walk the market streets and sample local snacks.",
-          "เดินชมตลาดและชิมอาหารท้องถิ่น",
-        ),
-      ],
-      [
-        t("Stroll along the beachfront.", "เดินเล่นริมชายหาด"),
-        t("Take in the panoramic view of Pattaya Bay.", "ชมวิวอ่าวพัทยาจากมุมสูง"),
-        t(
-          "Enjoy free time by the water before departure.",
-          "พักผ่อนริมทะเลตามอัธยาศัยก่อนกลับ",
-        ),
-      ],
-    ][trip] ?? [];
-  const stops = tour.stops.map((s) => s[lang] || s[0]);
-  const points = locations[trip] ?? locations[0];
+  const { slot, extra, pickupId, planId } = choice;
+  const { meetTime, departureTime, returnTime } = rowTimes(slot, tour);
+  const route = tour.plans?.find((plan) => plan.id === planId) ?? tour;
+  const stops: Stop[] = route.stops.map((names, i) => ({
+    name: names[lang] || names[0],
+    point: route.points[i],
+    time: "",
+    description: "",
+  }));
+  // A private hotel address has no public coordinates. Keep it off the map,
+  // including external links, and show it only in the booking details.
+  if (pickupId === "hotel" || tour.kind === "airport") return stops;
+  const origin = pickup(extra, lang, item, snapshot);
   return [
     {
       ...origin,
-      time: meetTime + "–" + departureTime,
+      time:
+        meetTime === departureTime ? meetTime : meetTime + "–" + departureTime,
       description: t(
-        "Meet your driver at street level by the exit sign.",
-        "พบคนขับที่ป้ายทางออกระดับถนน",
+        "Meet your driver at the selected pickup point.",
+        "พบคนขับที่จุดรับที่เลือก",
       ),
     },
-    {
-      name: stops[0],
-      point: points[0],
-      time: times[0],
-      description: activities[0],
-    },
-    {
-      name: stops[1],
-      point: points[1],
-      time: times[1],
-      description: activities[1],
-    },
-    {
-      name: t("Lunch break", "พักรับประทานอาหารกลางวัน"),
-      point: points[2],
-      time: times[2],
-      description: t(
-        "Choose a nearby restaurant. Lunch is at your own expense.",
-        "เลือกร้านใกล้เคียงและชำระค่าอาหารเอง",
-      ),
-    },
-    {
-      name: stops[2],
-      point: points[3],
-      time: times[3],
-      description: activities[2],
-    },
+    ...stops,
     {
       ...origin,
       time: returnTime,
       description: t(
         "Estimated return to the same pickup point.",
-        "กลับถึงจุดนัดพบเดิมโดยประมาณ",
+        "กลับถึงจุดรับเดิมโดยประมาณ",
       ),
     },
   ];
 }
+
 export async function request<T>(
   action: string,
   body: object = {},

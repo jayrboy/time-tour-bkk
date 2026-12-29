@@ -7,9 +7,37 @@ import {
   ChevronRight,
   Minus,
   Plus,
+  Phone,
   UsersRound,
 } from "lucide-react";
-import { calendarDate, tr, type Choice } from "./model";
+import { calendarDate, tr, type Choice, type Config } from "./model";
+
+export function ContactPhones({
+  config,
+  lang,
+}: {
+  config: Config;
+  lang: number;
+}) {
+  const numbers = [
+    ...new Set(
+      [config.contactPhone, config.contactPhone2].filter(
+        (s): s is string => !!s?.trim(),
+      ),
+    ),
+  ];
+  if (!numbers.length) return null;
+  return (
+    <div className="tt-phones">
+      <strong>{tr(lang)("Contact us", "โทรติดต่อ")}</strong>
+      {numbers.map((phone) => (
+        <a key={phone} href={"tel:" + phone.replace(/[^+0-9]/g, "")}>
+          <Phone size={16} /> {phone}
+        </a>
+      ))}
+    </div>
+  );
+}
 
 type PickProps = {
   lang: number;

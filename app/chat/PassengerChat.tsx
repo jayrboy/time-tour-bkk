@@ -10,7 +10,8 @@ import {
   IconButton,
 } from "@mui/material";
 import { Headset, MessageCircle, X } from "lucide-react";
-import { tr, calendarDate, type Tour } from "../passenger/model";
+import { tr, calendarDate, rowTimes, type Tour } from "../passenger/model";
+import { defaultPickups, pickupIdFor, type Pickup } from "../master-data";
 import { trips } from "../trips";
 import { localTime } from "../platform";
 import { chatRequest, Composer, label, Thread } from "./ChatUI";
@@ -21,6 +22,7 @@ type Props = Choice & {
   lang: number;
   open: boolean;
   tours?: Tour[];
+  pickups?: Pickup[];
   bookingKey?: string;
   onLanguage: () => void;
   onClose: () => void;
@@ -37,10 +39,22 @@ export default function PassengerChat(props: Props) {
     onSelect,
     onUnread,
     bookingKey,
-    tours = trips,
+    pickups = defaultPickups,
   } = props;
-  const { trip, date, count, children, extra, shared, slot } = props;
-  const pageChoice = { trip, date, count, children, extra, shared, slot };
+  // Never include the free-form hotel address in a chat or handoff.
+  const { trip, date, count, children, extra, pickupId, days, planId, slot } =
+    props;
+  const pageChoice = {
+    trip,
+    date,
+    count,
+    children,
+    extra,
+    pickupId,
+    days,
+    planId,
+    slot,
+  };
   const pageKey = JSON.stringify(pageChoice);
   const t = tr(lang);
   const [data, setData] = useState<Snapshot | null>(null);
@@ -173,7 +187,6 @@ export default function PassengerChat(props: Props) {
         const reply = next.room.messages.at(-1)?.reply;
         if (reply) {
           setSelection({ source: pageKey, choice: reply.choice });
-          if (reply.lang !== lang) onLanguage();
           if (reply.handoff) setTransfer(true);
         }
       } else if (op === "start") {
@@ -200,7 +213,11 @@ export default function PassengerChat(props: Props) {
     }
   }
 
-  const name = tours[current.trip]?.name[lang];
+  const tour = props.tours?.[current.trip];
+  const name = (tour ?? trips[current.trip])?.name[lang];
+  const point = pickups.find((p) => p.active && p.id === pickupIdFor(current));
+  const plan = tour?.plans?.find((p) => p.id === current.planId);
+  const tripDays = current.days ?? tour?.minDays ?? 1;
   return (
     <Dialog
       open={open}
@@ -249,12 +266,10 @@ export default function PassengerChat(props: Props) {
           <Thread room={room} lang={lang} onSelect={onSelect}>
             {bot && data?.ai && room?.messages.length === 0 && (
               <div className={styles.welcome}>
-                <b>{t("Where would you like to go?", "อยากไปเที่ยวที่ไหนครับ")}</b>
+                <b>Where would you like to go?</b>
                 <p>
-                  {t(
-                    "I can show routes and check group prices. Enter your contact details only on the booking form.",
-                    "สอบถามเส้นทางและราคารวมได้ กรอกข้อมูลติดต่อที่หน้าจองเท่านั้น",
-                  )}
+                  I reply in English. Ask me about routes or prices in English
+                  or Thai. Enter contact details only on the booking form.
                 </p>
                 <div className={styles.chips}>
                   {[
@@ -307,16 +322,12 @@ export default function PassengerChat(props: Props) {
                 )}
               </b>
               <p>
-                {name} · {calendarDate(current.date, lang)} ·{" "}
-                {current.slot === "late" ? "08:30" : "07:30"} · {current.count}
-                {t(" guests", " คน")} ·{" "}
-                {current.shared
-                  ? t("Shared", "ทัวร์ร่วม")
-                  : t("Private", "รถเหมา")}{" "}
-                ·{" "}
-                {current.extra
-                  ? t("Special pickup", "จุดพิเศษ")
-                  : t("Standard pickup", "จุดปกติ")}{" "}
+                {name} {plan?.name[lang]} · {calendarDate(current.date, lang)} ·{" "}
+                {rowTimes(current.slot, tour).departureTime} · {tripDays}
+                {t(tripDays === 1 ? " day" : " days", " วัน")} · {current.count}
+                {t(current.count === 1 ? " guest" : " guests", " คน")} ·{" "}
+                {point?.name[lang] ??
+                  t("Choose a pickup point", "โปรดเลือกจุดรับ")}{" "}
                 · {lang ? "TH" : "EN"}
               </p>
               <FormControlLabel
@@ -334,7 +345,7 @@ export default function PassengerChat(props: Props) {
               <div className={styles.chips}>
                 <Button
                   variant="contained"
-                  disabled={joining}
+                  disabled={joining || !point}
                   onClick={() => act("handoff")}
                 >
                   {t("Join queue", "ยืนยันเข้าคิว")}

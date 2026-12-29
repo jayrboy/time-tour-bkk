@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { photoRequestBytes } from "./app/upload-limits";
 import { secureRequest } from "./app/server/hosting";
 
 export function proxy(request: NextRequest) {
@@ -15,7 +16,19 @@ export function proxy(request: NextRequest) {
         (site && site !== "same-origin" && site !== "none")
       )
         return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
-      if (Number(request.headers.get("content-length")) > 160000)
+      const photo =
+        request.method === "POST" &&
+        request.headers
+          .get("content-type")
+          ?.startsWith("multipart/form-data;") &&
+        ((url.pathname === "/api/reviews" &&
+          request.headers.get("x-ttb-review") === "1") ||
+          (url.pathname === "/api/tour-images" &&
+            request.headers.get("x-ttb-upload") === "1"));
+      if (
+        Number(request.headers.get("content-length")) >
+        (photo ? photoRequestBytes : 160000)
+      )
         return NextResponse.json({ error: "INVALID" }, { status: 413 });
     }
     return NextResponse.next();
