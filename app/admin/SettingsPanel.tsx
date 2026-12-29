@@ -10,14 +10,9 @@ import {
   CircularProgress,
 } from "@mui/material";
 import { useAdmin, useResource, useSave } from "./client";
-import {
-  asBangkokInput,
-  fromBangkokInput,
-  localTime,
-  renderTemplate,
-} from "../platform";
+import { asBangkokInput, fromBangkokInput, localTime } from "../platform";
 import type { Values } from "../server/settings";
-import { amounts, calculate } from "../server/booking-rules";
+import ConfigPreview from "./ConfigPreview";
 
 type Data = {
   active: { _id: number; values: Values; actor: string; createdAt: string };
@@ -109,45 +104,13 @@ function Editor({
       }
     />
   );
-  const temp = v.templates[index],
-    meta = data.templates[index];
+  const temp = v.templates[index];
   const updateTemplate = (value: Partial<typeof temp>) =>
     edit({
       templates: v.templates.map((item, i) =>
         i === index ? { ...item, ...value } : item,
       ),
     });
-  const preview = () => {
-    try {
-      return renderTemplate(
-        temp.heading + "\n\n" + temp.body,
-        data.preview[meta.locale],
-      );
-    } catch {
-      return t("Invalid template variable", "ตัวแปรในแม่แบบไม่ถูกต้อง");
-    }
-  };
-  const prices = () => {
-    try {
-      return [false, true].map((extra) => {
-        const web = amounts(calculate(v, extra, "WEB")),
-          manual = amounts(calculate(v, extra, "ADMIN"));
-        return (
-          <div className="preview" key={String(extra)}>
-            <b>{extra ? "Siam BTS" : "Victory Monument BTS"}</b>
-            <p>
-              WEB ฿{web.subtotal} − ฿{web.discountAmount} = ฿{web.total} · ADMIN
-              ฿{manual.total}
-            </p>
-          </div>
-        );
-      });
-    } catch {
-      return (
-        <Alert severity="error">{t("Invalid pricing", "ราคาไม่ถูกต้อง")}</Alert>
-      );
-    }
-  };
   return (
     <>
       <div className="panel">
@@ -199,8 +162,6 @@ function Editor({
                 />
               ))}
             </div>
-            <h3>{t("Preview during promotion", "ตัวอย่างในช่วงโปรโมชัน")}</h3>
-            {prices()}
           </>
         )}
         {area === "developer/settings" && (
@@ -338,12 +299,16 @@ function Editor({
               value={temp.body}
               onChange={(e) => updateTemplate({ body: e.target.value })}
             />
-            <small>
-              {t("Test preview · sample data", "ตัวอย่างจากข้อมูลจำลอง")}
-            </small>
-            <div className="preview">{preview()}</div>
           </>
         )}
+        <ConfigPreview
+          area={area}
+          values={v}
+          tour={tour}
+          template={temp}
+          meta={data.templates[index]}
+          samples={data.preview}
+        />
       </div>
       <div className="panel">
         <TextField

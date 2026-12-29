@@ -77,6 +77,7 @@ test(
     invalid[0].body = "{{bad}}";
     for (const patch of [
       { templates: invalid },
+      { baseFare: 1e-10 },
       { discount: 100.01 },
       { discount: 10.001 },
       { discount: "15" },

@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { Download, Link2, QrCode, X } from "lucide-react";
+import { Download, Eye, Link2, QrCode, X } from "lucide-react";
+import { createPoster, poster } from "./qrPoster";
 import {
   Button,
   IconButton,
@@ -59,68 +60,161 @@ function webAddress(value: string) {
 
 function QrPreview({ url, host }: { url: string; host: string }) {
   const { t } = useAdmin();
-  const [image, setImage] = useState<{ png: string; svg: string } | null>();
+  const [result, setResult] = useState<
+    { png: string; pdf: string } | "large" | "failed"
+  >();
+  const [attempt, retry] = useState(0);
   useEffect(() => {
+    if (!url || url.length > maxQrCharacters) return;
+    let active = true;
+    let file: string | undefined;
     const timer = setTimeout(async () => {
+      let png: string;
       try {
-        const [png, svg] = await Promise.all([
-          QRCode.toDataURL(url, { width: 1024 }),
-          QRCode.toString(url, { type: "svg" }),
-        ]);
-        setImage({
-          png,
-          svg: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg),
-        });
+        png = await QRCode.toDataURL(url, { width: 1024 });
       } catch {
-        setImage(null);
+        if (active) setResult("large");
+        return;
       }
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [url]);
+      try {
+        const blob = await createPoster(url, png);
+        if (!active) return;
+        file = URL.createObjectURL(blob);
+        setResult({ png, pdf: file });
+      } catch {
+        if (active) setResult("failed");
+      }
+    }, 220);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      if (file) URL.revokeObjectURL(file);
+    };
+  }, [url, attempt]);
 
-  if (image === null)
-    return (
-      <Alert severity="error">
-        {t(
-          "Could not create a QR code. Try a shorter URL.",
-          "สร้าง QR Code ไม่สำเร็จ ลองใช้ URL ที่สั้นลง",
-        )}
-      </Alert>
-    );
-  if (!image)
-    return (
-      <LinearProgress
-        aria-label={t("Generating QR code", "กำลังสร้าง QR Code")}
-      />
-    );
+  const ready = typeof result === "object" ? result : undefined;
+  const { qr } = poster;
   return (
-    <div className="qr-result">
-      <Image
-        src={image.png}
-        alt={t("QR code for ", "QR Code สำหรับ ") + host}
-        unoptimized
-        width={224}
-        height={224}
-      />
-      <div className="qr-files">
-        <strong>{host}</strong>
-        <Button
-          variant="contained"
-          startIcon={<Download size={18} />}
-          href={image.png}
-          download="timetourbkk-qr.png"
-        >
-          {t("Download PNG", "ดาวน์โหลด PNG")}
-        </Button>
-        <Button
-          variant="outlined"
-          startIcon={<Download size={18} />}
-          href={image.svg}
-          download="timetourbkk-qr.svg"
-        >
-          {t("Download SVG", "ดาวน์โหลด SVG")}
-        </Button>
+    <div className="qr-layout">
+      <div className="qr-files" aria-live="polite">
+        <h3>{t("Passenger guide", "คู่มือผู้โดยสาร")}</h3>
+        <small>
+          {t("A4 · 1 page · Thai and English", "A4 · 1 หน้า · ไทยและอังกฤษ")}
+        </small>
+        <p>
+          {t(
+            "Three illustrated steps to choose a tour, check the price and confirm a private car booking.",
+            "ภาพประกอบ 3 ขั้นตอน ตั้งแต่เลือกทัวร์ เช็กราคา จนถึงยืนยันการจองรถเหมา",
+          )}
+        </p>
+        {url.length > maxQrCharacters || result === "large" ? (
+          <Alert severity="error">
+            {t(
+              "URL too long. Try a shorter link.",
+              "URL ยาวเกินไป ลองใช้ลิงก์ที่สั้นลง",
+            )}
+          </Alert>
+        ) : result === "failed" ? (
+          <Alert
+            severity="error"
+            action={
+              <Button
+                onClick={() => {
+                  setResult(undefined);
+                  retry(attempt + 1);
+                }}
+              >
+                {t("Retry", "ลองอีกครั้ง")}
+              </Button>
+            }
+          >
+            {t("Could not prepare the PDF.", "เตรียมไฟล์ PDF ไม่สำเร็จ")}
+          </Alert>
+        ) : ready ? (
+          <>
+            <strong>{host}</strong>
+            <Button
+              variant="contained"
+              startIcon={<Download size={18} />}
+              href={ready.pdf}
+              download="TimeTourBKK-guide.pdf"
+            >
+              {t("Download PDF", "ดาวน์โหลด PDF")}
+            </Button>
+            <Button
+              variant="outlined"
+              startIcon={<Eye size={18} />}
+              href={ready.pdf}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t("Open full-size PDF", "ดู PDF ขนาดจริง")}
+            </Button>
+            <small>
+              {t(
+                "Test the QR code before printing.",
+                "ลองสแกนเพื่อตรวจสอบลิงก์ก่อนพิมพ์",
+              )}
+            </small>
+          </>
+        ) : url ? (
+          <LinearProgress aria-label={t("Preparing PDF", "กำลังสร้าง PDF")} />
+        ) : (
+          <Button
+            variant="contained"
+            disabled
+            startIcon={<Download size={18} />}
+          >
+            {t("Download PDF", "ดาวน์โหลด PDF")}
+          </Button>
+        )}
       </div>
+      <figure
+        className="qr-paper"
+        aria-label={t("Print preview", "ตัวอย่างก่อนพิมพ์")}
+      >
+        <Image
+          src="/print/day-trips.jpg"
+          alt=""
+          width={1132}
+          height={1600}
+          unoptimized
+        />
+        <div
+          className="qr-slot"
+          style={{
+            top: (qr.top / poster.height) * 100 + "%",
+            left: (qr.left / poster.width) * 100 + "%",
+            width: (qr.size / poster.width) * 100 + "%",
+          }}
+        >
+          {ready ? (
+            <Image
+              src={ready.png}
+              alt={t("QR code for ", "QR Code สำหรับ ") + host}
+              unoptimized
+              width={1024}
+              height={1024}
+            />
+          ) : (
+            <QrCode size="45%" strokeWidth={1.4} aria-hidden="true" />
+          )}
+        </div>
+        {ready && host.length <= 32 && (
+          <span
+            style={{
+              left: (poster.host.left / poster.width) * 100 + "%",
+              top:
+                ((poster.host.baseline - poster.host.font) / poster.height) *
+                  100 +
+                "%",
+              fontSize: (poster.host.font / poster.width) * 100 + "cqw",
+            }}
+          >
+            {host}
+          </span>
+        )}
+      </figure>
     </div>
   );
 }
@@ -148,8 +242,8 @@ export function QrGenerator() {
                 "กรอก URL ที่ขึ้นต้นด้วย http:// หรือ https:// โดยไม่ใส่ชื่อผู้ใช้หรือรหัสผ่านในลิงก์",
               )
             : t(
-                "Paste a link to generate your QR code automatically.",
-                "วางลิงก์เพื่อสร้าง QR Code อัตโนมัติ",
+                "Paste a link to preview the printable QR guide.",
+                "วางลิงก์เพื่อดูตัวอย่างป้าย QR พร้อมวิธีใช้งาน",
               )
         }
         slotProps={{
@@ -174,26 +268,11 @@ export function QrGenerator() {
           },
         }}
       />
-      <div aria-live="polite">
-        {address && url.length <= maxQrCharacters ? (
-          <QrPreview key={url} url={url} host={address.host} />
-        ) : address ? (
-          <Alert severity="error">
-            {t(
-              "URL too long. Try a shorter link.",
-              "URL ยาวเกินไป ลองใช้ลิงก์ที่สั้นลง",
-            )}
-          </Alert>
-        ) : (
-          <div className="qr-placeholder">
-            <QrCode size={40} strokeWidth={1.5} aria-hidden="true" />
-            {t(
-              "QR preview and PNG / SVG downloads",
-              "ตัวอย่าง QR Code และไฟล์ดาวน์โหลด PNG / SVG",
-            )}
-          </div>
-        )}
-      </div>
+      <QrPreview
+        key={url}
+        url={address ? url : ""}
+        host={address?.host ?? ""}
+      />
     </div>
   );
 }
@@ -212,41 +291,50 @@ export function News() {
   const { lang, t } = useAdmin();
   const { data, refresh } = useResource<{ items: Bulletin[] }>("news");
   const { busy, save } = useSave(refresh);
-  const [start, setStart] = useState(""),
-    [end, setEnd] = useState("");
+  const empty = {
+    headline: ["", ""],
+    body: ["", ""],
+    pinned: false,
+    roles: [] as string[],
+    startsAt: "",
+    expiresAt: "",
+  };
+  const [draft, setDraft] = useState(empty);
+  const update = (patch: Partial<typeof draft>) =>
+    setDraft((current) => ({ ...current, ...patch }));
+  const edit = (field: "headline" | "body", index: number, text: string) =>
+    update({
+      [field]: draft[field].map((value, i) => (i === index ? text : value)),
+    });
+  const languages = ["EN", "TH"];
   return (
     <>
       <form
         className="panel"
         onSubmit={async (e) => {
           e.preventDefault();
-          const form = e.currentTarget;
-          const f = new FormData(form);
           const value = {
-            headline: f.getAll("headline"),
-            body: f.getAll("body"),
-            pinned: f.has("pin"),
-            roles: f.getAll("role"),
-            startsAt: start || new Date().toISOString(),
-            expiresAt: end,
+            ...draft,
+            startsAt: draft.startsAt || new Date().toISOString(),
           };
-          if (await save("announce", { value })) {
-            form.reset();
-            setStart("");
-            setEnd("");
-          }
+          if (await save("announce", { value }))
+            setDraft((current) => (current === draft ? empty : current));
         }}
       >
-        {["EN", "TH"].map((l) => (
+        {languages.map((l, i) => (
           <div key={l} className="row">
             <TextField
               required
               name="headline"
+              value={draft.headline[i]}
+              onChange={(e) => edit("headline", i, e.target.value)}
               label={t("Headline", "หัวข้อ") + " " + l}
             />
             <TextField
               required
               name="body"
+              value={draft.body[i]}
+              onChange={(e) => edit("body", i, e.target.value)}
               label={t("Message", "ข้อความ") + " " + l}
               multiline
             />
@@ -257,26 +345,82 @@ export function News() {
             <FormControlLabel
               key={r}
               label={r}
-              control={<Checkbox name="role" value={r} />}
+              control={
+                <Checkbox
+                  name="role"
+                  value={r}
+                  checked={draft.roles.includes(r)}
+                  onChange={(_, checked) =>
+                    update({
+                      roles: roles.filter((role) =>
+                        role === r ? checked : draft.roles.includes(role),
+                      ),
+                    })
+                  }
+                />
+              }
             />
           ))}
         </div>
         <div className="row">
           <TimeField
             label={t("Publish from", "เริ่มเผยแพร่")}
-            value={start}
-            change={setStart}
+            value={draft.startsAt}
+            change={(startsAt) => update({ startsAt })}
           />
           <TimeField
             label={t("Expires", "หมดอายุ")}
-            value={end}
-            change={setEnd}
+            value={draft.expiresAt}
+            change={(expiresAt) => update({ expiresAt })}
           />
         </div>
         <FormControlLabel
           label={t("Pin announcement", "ปักหมุดข่าว")}
-          control={<Checkbox name="pin" />}
+          control={
+            <Checkbox
+              name="pin"
+              checked={draft.pinned}
+              onChange={(_, pinned) => update({ pinned })}
+            />
+          }
         />
+        <section aria-labelledby="news-preview">
+          <h3 id="news-preview">{t("Announcement preview", "ตัวอย่างข่าว")}</h3>
+          <p>
+            {draft.pinned && t("◆ Pinned · ", "◆ ปักหมุด · ")}
+            {t("Recipients", "ผู้รับ")} ·{" "}
+            {draft.roles.join(", ") ||
+              t("Select at least one role", "เลือกผู้รับอย่างน้อยหนึ่งกลุ่ม")}
+          </p>
+          <small>
+            {draft.startsAt
+              ? localTime(draft.startsAt, lang)
+              : t("Publish immediately", "เผยแพร่ทันที")}
+            {" – "}
+            {draft.expiresAt
+              ? localTime(draft.expiresAt, lang)
+              : t("No expiry", "ไม่กำหนดวันหมดอายุ")}
+            {" · UTC+7"}
+          </small>
+          <div className="row" style={{ marginTop: 12, alignItems: "stretch" }}>
+            {languages.map((l, i) => (
+              <article
+                key={l}
+                lang={l.toLowerCase()}
+                className="preview"
+                style={{ flex: "1 1 240px", minWidth: 0 }}
+              >
+                <small>{l}</small>
+                <div>
+                  <strong>
+                    {draft.headline[i].trim() || (i ? "หัวข้อข่าว" : "Headline")}
+                  </strong>
+                </div>
+                <p>{draft.body[i].trim() || (i ? "ข้อความข่าว" : "Message")}</p>
+              </article>
+            ))}
+          </div>
+        </section>
         <Button variant="contained" type="submit" disabled={busy}>
           {t("Publish announcement", "เผยแพร่ข่าว")}
         </Button>

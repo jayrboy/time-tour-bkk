@@ -1,7 +1,63 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import {
+  PageSizes,
+  PDFDict,
+  PDFDocument,
+  PDFHexString,
+  PDFName,
+  PDFString,
+} from "pdf-lib";
 import { chromium } from "playwright-core";
 import QRCode from "qrcode";
+
+async function checkPoster(bytes, target) {
+  const pdf = await PDFDocument.load(bytes);
+  assert.equal(pdf.getPageCount(), 1);
+  const sheet = pdf.getPage(0);
+  const [width, height] = PageSizes.A4;
+  assert.ok(Math.abs(sheet.getWidth() - width) < 1, "Expected A4 width");
+  assert.ok(Math.abs(sheet.getHeight() - height) < 1, "Expected A4 height");
+  assert.equal(sheet.getRotation().angle % 180, 0);
+
+  const annotations = sheet.node.Annots();
+  assert.ok(annotations, "Expected a clickable link on the poster");
+  let links = 0;
+  for (let i = 0; i < annotations.size(); i++) {
+    const annotation = annotations.lookup(i, PDFDict);
+    if (annotation.lookup(PDFName.of("Subtype")) !== PDFName.of("Link"))
+      continue;
+    const action = annotation.lookup(PDFName.of("A"), PDFDict);
+    assert.equal(action.lookup(PDFName.of("S")), PDFName.of("URI"));
+    const uri = action.lookup(PDFName.of("URI"), PDFString, PDFHexString);
+    assert.equal(uri.decodeText(), new URL(target).href);
+    links++;
+  }
+  assert.ok(links > 0, "Expected a PDF Link annotation");
+}
+
+async function checkPreview(preview, target) {
+  // Compare the centre of each module. Browser and Node PNG encoders differ.
+  const { size, data } = QRCode.create(target).modules;
+  const pixels = await preview.evaluate(async (image, size) => {
+    await image.decode();
+    if (
+      !image.src.startsWith("data:image/png;") ||
+      image.naturalWidth !== 1024 ||
+      image.naturalHeight !== 1024
+    )
+      throw Error("Expected a 1024px square PNG preview");
+    const ctx = new OffscreenCanvas(1024, 1024).getContext("2d");
+    ctx.drawImage(image, 0, 0);
+    const rgba = ctx.getImageData(0, 0, 1024, 1024).data;
+    const center = (i) => Math.floor(((i + 4.5) * 1024) / (size + 8));
+    return Array.from({ length: size * size }, (_, i) => {
+      const offset = center(Math.floor(i / size)) * 1024 + center(i % size);
+      return Number(rgba[offset * 4] < 128);
+    });
+  }, size);
+  assert.deepEqual(pixels, [...data]);
+}
 
 const root = new URL(process.env.TEST_ROOT || "http://127.0.0.1:3000");
 if (!["127.0.0.1", "localhost", "[::1]"].includes(root.hostname))
@@ -47,15 +103,29 @@ try {
 
   await page.goto(new URL("/admin?area=qr-codes&lang=th", root).href);
   const field = page.locator('.work input[type="url"]');
-  const preview = page.getByRole("img", { name: /QR/i });
+  const preview = page.locator(".work").getByRole("img", { name: /QR/i });
   const downloads = page.locator(".work a[download]");
+
+  async function generatePoster(input) {
+    await field.fill(input);
+    await preview.waitFor();
+    await downloads.first().waitFor();
+    assert.equal(await downloads.count(), 1);
+    const pdf = page.locator('.work a[download$=".pdf"]');
+    assert.match(await pdf.getAttribute("href"), /^blob:/);
+    await checkPreview(preview, input.trim());
+    const ready = page.waitForEvent("download");
+    await pdf.click();
+    const file = await ready;
+    await checkPoster(readFileSync(await file.path()), input);
+    return file;
+  }
+
   await field.waitFor();
   assert.equal(await page.locator(".work input").count(), 1);
   assert.equal(await downloads.count(), 0);
   const target = "https://example.org/tours?car=1&lang=th#pickup";
-  await field.fill(target);
-  await preview.waitFor();
-  assert.equal(await downloads.count(), 2);
+  await generatePoster(target);
   for (const [name, width] of [
     ["desktop", 1440],
     ["mobile", 360],
@@ -74,43 +144,8 @@ try {
       });
   }
 
-  async function download(ext) {
-    const ready = page.waitForEvent("download");
-    await page.locator(`a[download$=".${ext}"]`).click();
-    return readFileSync(await (await ready).path());
-  }
-  const svg = (await download("svg")).toString();
-  const expected = await QRCode.toString(target, { type: "svg" });
-  assert.deepEqual(svg.match(/<path[^>]+>/g), expected.match(/<path[^>]+>/g));
-
-  // Compare the centre of each module. Browser and Node PNG encoders differ.
-  const png = await download("png");
-  const { size, data } = QRCode.create(target).modules;
-  const pixels = await page.evaluate(
-    async ({ bytes, size }) => {
-      const image = await createImageBitmap(
-        new Blob([new Uint8Array(bytes)], { type: "image/png" }),
-      );
-      if (image.width !== 1024 || image.height !== 1024)
-        throw Error("Expected a 1024px square PNG");
-      const ctx = new OffscreenCanvas(1024, 1024).getContext("2d");
-      ctx.drawImage(image, 0, 0);
-      const rgba = ctx.getImageData(0, 0, 1024, 1024).data;
-      const center = (i) => Math.floor(((i + 4.5) * 1024) / (size + 8));
-      return Array.from({ length: size * size }, (_, i) => {
-        const offset = center(Math.floor(i / size)) * 1024 + center(i % size);
-        return Number(rgba[offset * 4] < 128);
-      });
-    },
-    { bytes: [...png], size },
-  );
-  assert.deepEqual(pixels, [...data]);
-
   const updated = "https://example.org/tours?car=2&lang=th#จุดรับ";
-  await field.fill("  " + updated + "  ");
-  await preview.waitFor();
-  const secondSvg = (await download("svg")).toString();
-  assert.equal(secondSvg, await QRCode.toString(updated, { type: "svg" }));
+  await generatePoster("  " + updated + "  ");
 
   for (const invalid of [
     "javascript:alert(1)",
@@ -131,9 +166,13 @@ try {
   assert.equal(await downloads.count(), 0);
   await page.getByRole("button", { name: "EN", exact: true }).click();
   await page.getByRole("textbox", { name: "Destination URL" }).waitFor();
+  if (process.env.QR_SAMPLE_PDF) {
+    const sample = await generatePoster("https://time-tour-bkk.vercel.app/");
+    await sample.saveAs(process.env.QR_SAMPLE_PDF);
+  }
   assert.deepEqual(errors, []);
   console.log(
-    "QR preview, desktop/mobile, PNG/SVG payloads and stale link removal passed",
+    "QR preview, desktop/mobile, A4 PDF destinations and stale link removal passed",
   );
 } finally {
   await browser.close();

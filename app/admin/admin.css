@@ -131,42 +131,72 @@
 .tt-admin a {
   color: #00685b;
 }
-.tt-admin .qr-placeholder,
-.tt-admin .qr-result {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.tt-admin .qr-layout {
+  background: #f1f6f3;
   border-radius: 12px;
-  background: #f4f8f6;
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(0, 1.45fr);
+  align-items: start;
+  gap: 32px;
   padding: 24px;
 }
-.tt-admin .qr-placeholder {
+.tt-admin .qr-files {
+  display: flex;
   flex-direction: column;
   gap: 12px;
-  min-height: 180px;
-  color: #536d65;
-  font-size: 14px;
-  text-align: center;
-  border: 1px dashed #b5cfc5;
+  min-width: 0;
 }
-.tt-admin .qr-result {
-  flex-wrap: wrap;
-  gap: 24px 36px;
+.tt-admin .qr-files h3 {
+  font-size: 22px;
+  line-height: 1.3;
 }
-.tt-admin .qr-result img {
-  max-width: 100%;
-  height: auto;
-  border-radius: 8px;
-  box-shadow: 0 0 0 1px #d9e3dc;
-}
-.tt-admin .qr-files {
-  display: grid;
-  gap: 12px;
-  text-align: center;
-  width: min(100%, 224px);
+.tt-admin .qr-files p {
+  margin-bottom: 6px;
 }
 .tt-admin .qr-files .MuiButton-contained {
   color: white;
+}
+.tt-admin .qr-files .Mui-disabled {
+  color: #61756e;
+}
+.tt-admin .qr-paper {
+  position: relative;
+  container-type: inline-size;
+  margin: 0;
+  box-shadow: 0 2px 12px #153d381a;
+  width: 100%;
+  background: white;
+  aspect-ratio: 210 / 297;
+}
+.tt-admin .qr-paper img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.tt-admin .qr-slot {
+  position: absolute;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  color: #b0c6bd;
+}
+.tt-admin .qr-paper span {
+  position: absolute;
+  color: #00665a;
+  font:
+    bold 1em/1.15 Arial,
+    sans-serif;
+}
+@media (max-width: 990px) {
+  .tt-admin .qr-layout {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+    gap: 20px;
+  }
+  .tt-admin .qr-paper {
+    max-width: 460px;
+    justify-self: center;
+  }
 }
 @media (max-width: 800px) {
   .tt-admin .desk {

@@ -58,6 +58,31 @@ export function shouldRemind(
     now < row.meetingAt
   );
 }
+// Preview and publication must accept the same variables for each event.
+export function templateSample(
+  event: string,
+  data: Record<string, string | number>,
+) {
+  let keys: string[];
+  if (event === "NEWS_PUBLISHED") keys = ["headline"];
+  else if (event === "CHAT_WAITING") keys = ["queueName", "requestedTime"];
+  else if (event.startsWith("CHAT") || event === "STAFF_REPLIED") keys = [];
+  else if (event === "EMAIL_FAILED") keys = ["bookingRef"];
+  else
+    keys = [
+      "tourName",
+      "bookingRef",
+      "tripDate",
+      "meetingTime",
+      "departureTime",
+      "meetingPoint",
+      "passengerCount",
+    ];
+  return Object.fromEntries(
+    Object.entries(data).filter(([key]) => keys.includes(key)),
+  );
+}
+
 export function renderTemplate(
   input: string,
   values: Record<string, string | number>,

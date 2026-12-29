@@ -3,7 +3,7 @@ import { db } from "./db";
 import { environment } from "./hosting";
 import { databaseIssue } from "./mongo-config";
 import { trips } from "../trips";
-import { renderTemplate, type Account } from "../platform";
+import { renderTemplate, templateSample, type Account } from "../platform";
 import config from "./communication.json";
 const stamp = z.union([z.literal(""), z.iso.datetime()]);
 const price = z
@@ -24,7 +24,7 @@ const template = z.strictObject({
   enabled: z.boolean(),
 });
 const schema = z.strictObject({
-  baseFare: price.refine((n) => n > 0),
+  baseFare: price.refine((n) => n >= 0.01),
   extraFare: price,
   discount: price.refine((n) => n <= 100),
   discountEnabled: z.boolean(),
@@ -159,28 +159,7 @@ function validate(data: unknown) {
     const original = config.templates[i];
     const preview =
       config.templatePreviewData[original.locale as "en-GB" | "th-TH"];
-    const keys =
-      original.event === "NEWS_PUBLISHED"
-        ? ["headline"]
-        : original.event === "CHAT_WAITING"
-          ? ["queueName", "requestedTime"]
-          : original.event.startsWith("CHAT") ||
-              original.event === "STAFF_REPLIED"
-            ? []
-            : original.event === "EMAIL_FAILED"
-              ? ["bookingRef"]
-              : [
-                  "tourName",
-                  "bookingRef",
-                  "tripDate",
-                  "meetingTime",
-                  "departureTime",
-                  "meetingPoint",
-                  "passengerCount",
-                ];
-    const vars = Object.fromEntries(
-      Object.entries(preview).filter(([k]) => keys.includes(k)),
-    );
+    const vars = templateSample(original.event, preview);
     renderTemplate(t.heading, vars);
     renderTemplate(t.body, vars);
   });
