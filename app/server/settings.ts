@@ -369,7 +369,7 @@ export async function saveRevision(
       { version: input.version, patch, reason },
       { upsert: true },
     );
-    return;
+    return { version: active._id, changes };
   }
   try {
     await versions.insertOne({
@@ -385,4 +385,5 @@ export async function saveRevision(
     throw e;
   }
   await drafts.deleteOne({ _id: user.id, version: input.version });
+  return { version: active._id + 1, changes };
 }

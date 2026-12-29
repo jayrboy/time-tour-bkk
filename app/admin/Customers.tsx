@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
@@ -15,6 +15,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  FileSpreadsheet,
+  FileText,
   History,
   RefreshCw,
   Search,
@@ -28,32 +30,43 @@ import {
 } from "../customers";
 import { money, travelDates } from "../passenger/model";
 import { localTime } from "../platform";
-import { api, useAdmin } from "./client";
+import { api, useAdmin, useReport } from "./client";
+import { fileAudit } from "./file-audit";
 import styles from "./Customers.module.css";
 
 type Filters = { search?: string; from?: string; to?: string };
 
-// Only expose a result for the current request, even when two searches finish out of order.
-function useReport<T>(action: "customers" | "customerHistory", query: object) {
-  const { notify } = useAdmin();
-  const [response, setResponse] = useState<{ query: object; data?: T }>();
-  useEffect(() => {
-    let current = true;
-    api<T>(action, query)
-      .then((data) => {
-        if (current) setResponse({ query, data });
-      })
-      .catch((error) => {
-        if (!current) return;
-        if (error instanceof Error && error.message === "LOGIN") notify(error);
-        else setResponse({ query });
-      });
-    return () => {
-      current = false;
-    };
-  }, [action, query, notify]);
-  const loading = response?.query !== query;
-  return { loading, data: loading ? undefined : response?.data };
+async function allCustomers(
+  query: Filters,
+  requestId: string,
+  expected: number,
+  cancelled: () => boolean,
+) {
+  const emails = new Set<string>();
+  const items: Customer[] = [];
+  for (let page = 1; ; page++) {
+    if (cancelled()) throw Error("CANCELLED");
+    const part = await api<CustomerReport>("customers", {
+      ...query,
+      page,
+      export: true,
+      requestId,
+    });
+    if (
+      part.page !== page ||
+      part.summary.customers !== expected ||
+      !part.items.length
+    )
+      throw Error("STALE");
+    for (const item of part.items) {
+      if (emails.has(item.email)) throw Error("STALE");
+      emails.add(item.email);
+      items.push(item);
+    }
+    if (items.length === expected) return { ...part, items };
+    if (items.length > expected || part.items.length !== part.pageSize)
+      throw Error("STALE");
+  }
 }
 
 function RequestStatus({
@@ -420,7 +433,7 @@ function CustomerList({
 }
 
 export default function Customers() {
-  const { t, lang } = useAdmin();
+  const { t, lang, notify } = useAdmin();
   const [fields, setFields] = useState<Filters>({});
   const [query, setQuery] = useState<Filters & { page: number }>({ page: 1 });
   const { loading, data } = useReport<CustomerReport>("customers", query);
@@ -428,17 +441,76 @@ export default function Customers() {
   const pending = (["from", "to", "search"] as const).some(
     (key) => (fields[key]?.trim() || "") !== (query[key] || ""),
   );
-  function downloadSummary() {
-    if (!data) return;
-    const csv = customerSummaryCsv(data.summary, query, lang, t);
-    const url = URL.createObjectURL(
-      new Blob([csv], { type: "text/csv;charset=utf-8" }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "timetourbkk-summary.csv";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const [exporting, setExporting] = useState(false);
+  const [error, setError] = useState("");
+  const cancelled = useRef(false);
+  useEffect(() => {
+    cancelled.current = false;
+    return () => {
+      cancelled.current = true;
+    };
+  }, []);
+  const disabled = !data || pending || !data.summary.customers || exporting;
+  async function download(type: "xlsx" | "pdf" | "csv") {
+    if (!data || disabled) return;
+    const count = data.summary.customers;
+    const log = fileAudit(`customers.${type}`);
+    setExporting(true);
+    setError("");
+    try {
+      if (!(await log("started", count))) throw Error("AUDIT");
+      let file: Blob;
+      if (type === "csv") {
+        file = new Blob([customerSummaryCsv(data.summary, query, lang, t)], {
+          type: "text/csv;charset=utf-8",
+        });
+      } else {
+        const report = await allCustomers(
+          query,
+          log.requestId,
+          count,
+          () => cancelled.current,
+        );
+        if (cancelled.current) throw Error("CANCELLED");
+        file =
+          type === "xlsx"
+            ? await (
+                await import("./customer-excel")
+              ).customerExcel(report, query, lang)
+            : await (
+                await import("./customer-pdf")
+              ).customerPdf(report, query, lang);
+      }
+      if (cancelled.current) throw Error("CANCELLED");
+      const link = document.createElement("a");
+      const url = URL.createObjectURL(file);
+      link.href = url;
+      link.download =
+        type === "csv"
+          ? "timetourbkk-summary.csv"
+          : "timetourbkk-customers." + type;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      if (!(await log("completed", count)))
+        setError(
+          t(
+            "Download started but the audit entry could not be completed.",
+            "เริ่มดาวน์โหลดแล้ว แต่บันทึกผลกิจกรรมไม่สำเร็จ",
+          ),
+        );
+    } catch (e) {
+      await log(cancelled.current ? "cancelled" : "failed", 0);
+      if (e instanceof Error && e.message === "LOGIN") notify(e);
+      else
+        setError(
+          t(
+            "Could not prepare the export. Refresh the report and try again.",
+            "เตรียมไฟล์ไม่สำเร็จ กรุณารีเฟรชรายงานแล้วลองอีกครั้ง",
+          ),
+        );
+    } finally {
+      setExporting(false);
+    }
   }
   return (
     <div className={styles.dashboard}>
@@ -448,7 +520,7 @@ export default function Customers() {
         autoComplete="off"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!invalid)
+          if (!invalid && !exporting)
             setQuery({
               page: 1,
               search: fields.search?.trim() || undefined,
@@ -460,6 +532,7 @@ export default function Customers() {
         <div className={styles.filters}>
           <TextField
             name="search"
+            disabled={exporting}
             type="search"
             size="small"
             label={t("Search customers", "ค้นหาลูกค้า")}
@@ -480,6 +553,7 @@ export default function Customers() {
               type="date"
               size="small"
               name={key}
+              disabled={exporting}
               error={invalid}
               label={
                 key === "from"
@@ -513,22 +587,16 @@ export default function Customers() {
                 )}
           </small>
           <div className="actions">
-            <Button
-              onClick={downloadSummary}
-              startIcon={<Download size={16} />}
-              disabled={!data || pending || !data.summary.customers}
-            >
-              {t("Export summary CSV", "ดาวน์โหลดสรุป CSV")}
-            </Button>
             <IconButton
               aria-label={t("Refresh", "รีเฟรช")}
               title={t("Refresh", "รีเฟรช")}
               onClick={() => setQuery({ ...query })}
-              disabled={loading}
+              disabled={loading || exporting}
             >
               <RefreshCw size={18} />
             </IconButton>
             <Button
+              disabled={exporting}
               onClick={() => {
                 setFields({});
                 setQuery({ page: 1 });
@@ -540,12 +608,53 @@ export default function Customers() {
               variant="contained"
               startIcon={<Search size={17} />}
               type="submit"
-              disabled={invalid}
+              disabled={invalid || exporting}
             >
               {t("Apply filters", "ใช้ตัวกรอง")}
             </Button>
           </div>
         </div>
+        <div className={styles.line}>
+          <small>
+            {t(
+              "Excel and PDF include contacts from every matching page.",
+              "Excel และ PDF รวมข้อมูลติดต่อของลูกค้าที่ตรงกับตัวกรองทุกหน้า",
+            )}
+          </small>
+          <div className="actions">
+            <Button
+              disabled={disabled}
+              variant="outlined"
+              onClick={() => download("xlsx")}
+              startIcon={<FileSpreadsheet size={17} />}
+            >
+              {t("Export Excel", "ส่งออก Excel")}
+            </Button>
+            <Button
+              disabled={disabled}
+              variant="outlined"
+              onClick={() => download("pdf")}
+              startIcon={<FileText size={17} />}
+            >
+              {t("Export PDF", "ส่งออก PDF")}
+            </Button>
+            <Button
+              disabled={disabled}
+              onClick={() => download("csv")}
+              startIcon={<Download size={16} />}
+            >
+              {t("Export summary CSV", "ดาวน์โหลดสรุป CSV")}
+            </Button>
+          </div>
+        </div>
+        {exporting && (
+          <LinearProgress aria-label={t("Preparing export", "กำลังเตรียมไฟล์")} />
+        )}
+        {error && (
+          <Alert severity="warning" onClose={() => setError("")}>
+            {error}
+          </Alert>
+        )}
       </form>
       {!data ? (
         <RequestStatus loading={loading} retry={() => setQuery({ ...query })} />

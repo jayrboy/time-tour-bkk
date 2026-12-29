@@ -10,6 +10,7 @@ const day = z.union([z.iso.date(), z.literal("")]).optional();
 const filters = z
   .object({
     page: pageNumber,
+    export: z.boolean().optional(),
     search: z.string().trim().max(254).default(""),
     from: day,
     to: day,
@@ -38,9 +39,9 @@ const totals = {
   passengers: confirmedSum("$count"),
   satang: confirmedSum("$price.total"),
 };
-const slice = (page: number) => [
-  { $skip: (page - 1) * pageSize },
-  { $limit: pageSize },
+const slice = (page: number, size = pageSize) => [
+  { $skip: (page - 1) * size },
+  { $limit: size },
 ];
 
 // Search within the date range, then retain every booking of a matching email.
@@ -87,7 +88,8 @@ async function tourLabels(snapshots: (string[] | undefined)[]) {
 }
 
 export async function customers(input: unknown): Promise<CustomerReport> {
-  const { page, from, to, search } = filters.parse(input);
+  const { page, from, to, search, export: exporting } = filters.parse(input);
+  const size = exporting ? 500 : pageSize;
   const createdAt = {
     ...(from ? { $gte: midnight(from) } : {}),
     ...(to ? { $lt: new Date(+midnight(to) + 86400000) } : {}),
@@ -137,7 +139,7 @@ export async function customers(input: unknown): Promise<CustomerReport> {
                 },
               },
               { $sort: { lastBookedAt: -1, _id: 1 } },
-              ...slice(page),
+              ...slice(page, size),
               {
                 $project: {
                   _id: 0,
@@ -209,7 +211,7 @@ export async function customers(input: unknown): Promise<CustomerReport> {
   const summary = report.totals[0];
   return {
     page,
-    pageSize,
+    pageSize: size,
     items: report.items,
     summary: {
       customers: summary?.customers ?? 0,

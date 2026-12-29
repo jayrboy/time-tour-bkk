@@ -3,6 +3,7 @@ import { Button } from "@mui/material";
 import {
   Bell,
   BellRing,
+  ClipboardList,
   CalendarCheck,
   ChevronDown,
   Database,
@@ -80,6 +81,7 @@ const sections = [
     pages: [
       page("access", "Access", "สิทธิ์ผู้ใช้", ShieldCheck),
       page("storage", "Database usage", "การใช้งานฐานข้อมูล", Database),
+      page("audit", "Audit log", "บันทึกกิจกรรม", ClipboardList),
       page("developer/settings", "Developer settings", "ค่าระบบ", Settings, [
         "developer",
       ]),

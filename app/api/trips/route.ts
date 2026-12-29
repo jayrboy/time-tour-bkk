@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { environment, secureRequest } from "../../server/hosting";
 import { after, NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { auditAction, auditFailure } from "../../server/audit";
 import {
   rateLimit,
   staff,
@@ -68,6 +69,7 @@ export async function POST(req: NextRequest) {
     return reply({ error: "FORBIDDEN" }, 403);
   if (Number(req.headers.get("content-length")) > 16000)
     return reply({ error: "INVALID" }, 413);
+  let tracked: { actor: string; action: string } | undefined;
   try {
     const data = bodySchema.parse(await req.json().catch(() => null));
     if (data.environment !== undefined && data.environment !== environment)
@@ -78,6 +80,12 @@ export async function POST(req: NextRequest) {
       const user = await staff(req);
       if (user?.role !== "admin") return reply({ error: "FORBIDDEN" }, 403);
       const id = user.id;
+      if (action !== "adminList" && action !== "adminQuote")
+        tracked = { actor: id, action };
+      async function recorded(row: BookingRecord) {
+        await auditAction(id, action, { target: row.ref });
+        return changed(row, true);
+      }
       switch (action) {
         case "adminList": {
           const { rows, blocks, closures, tours, pickups } =
@@ -93,33 +101,49 @@ export async function POST(req: NextRequest) {
         case "adminQuote":
           return reply(await reservations.quote("admin:" + id, data, "ADMIN"));
         case "adminBook":
-          return changed(
+          return await recorded(
             await reservations.book(
               "admin:" + id,
               { ...data, key },
               "ADMIN",
               id,
             ),
-            true,
           );
         case "cancel":
-          return changed(
+          return await recorded(
             await reservations.cancel(data.ref, id, data.reason),
-            true,
           );
-        case "decline":
-          return reply(await reservations.decline(data.ref, id));
+        case "decline": {
+          const result = await reservations.decline(data.ref, id);
+          await auditAction(id, action, { target: String(data.ref) });
+          return reply(result);
+        }
         case "reschedule":
-          return changed(
+          return await recorded(
             await reservations.reschedule({ ...data, key }, id),
-            true,
           );
-        case "block":
-          return reply(await reservations.block(data, id));
-        case "unblock":
-          return reply(await reservations.unblock(data.id, id));
-        case "departure":
-          return reply(await reservations.departure(data, id));
+        case "block": {
+          const result = await reservations.block(data, id);
+          await auditAction(id, action, { target: result.id });
+          return reply(result);
+        }
+        case "unblock": {
+          const result = await reservations.unblock(data.id, id);
+          await auditAction(id, action, { target: String(data.id) });
+          return reply(result);
+        }
+        case "departure": {
+          const result = await reservations.departure(data, id);
+          await auditAction(id, action, {
+            target: [
+              data.date,
+              data.trip,
+              data.slot,
+              data.closed ? "closed" : "open",
+            ].join(" · "),
+          });
+          return reply(result);
+        }
       }
     }
     const owner = await guestId(req);
@@ -174,6 +198,14 @@ export async function POST(req: NextRequest) {
       );
     return reply({ error: "INVALID" }, 400);
   } catch (error) {
+    if (tracked) {
+      if (error instanceof BookingFault)
+        await auditAction(tracked.actor, tracked.action, {
+          outcome: "failed",
+          code: error.code,
+        });
+      else await auditFailure(tracked.actor, tracked.action, error);
+    }
     if (error instanceof z.ZodError) return reply({ error: "INVALID" }, 400);
     if (error instanceof BookingFault)
       return reply({ error: error.code, ...error.details }, error.status);

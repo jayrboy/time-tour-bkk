@@ -51,7 +51,12 @@ test(
       await signIn("viewer"),
       await signIn("developer"),
     ]) {
-      for (const action of ["customers", "customerHistory"])
+      for (const action of [
+        "customers",
+        "customerHistory",
+        "audit",
+        "auditFile",
+      ])
         assert.equal(
           (await post(cookie, action, { email })).status,
           cookie ? 403 : 401,
@@ -253,6 +258,80 @@ test(
     assert.equal(first.summary.popular.length, 5);
     assert.equal(first.summary.popular[0].trip, 1);
     assert.equal(first.summary.popular[0].name.length, 2);
+    const requestId = randomUUID();
+    const event = {
+      operation: "customers.xlsx",
+      requestId,
+      count: 24,
+      outcome: "started",
+    };
+    for (const override of [
+      { actor: "someone" },
+      { count: -1 },
+      { operation: "publish" },
+      { requestId: email },
+      { query: email },
+    ])
+      assert.equal(
+        (await post(admin, "auditFile", { ...event, ...override })).status,
+        400,
+      );
+    await read("auditFile", event);
+    const batch = await report({ export: true, requestId });
+    assert.deepEqual(batch.items, [...first.items, ...second.items]);
+    await read("auditFile", { ...event, outcome: "completed" });
+    const actions = await read("audit", { search: requestId });
+    assert.equal(
+      (await read("audit", { search: actions.items[0]._id })).items.length,
+      1,
+    );
+    assert.deepEqual(
+      actions.items.map((r) => [r.actor, r.source, r.outcome, r.count]),
+      [
+        ["admin", "browser", "completed", 24],
+        ["admin", "server", "completed", 24],
+        ["admin", "browser", "started", 24],
+      ],
+    );
+    assert.equal(
+      (await read("audit", { search: requestId, outcome: "started" })).items
+        .length,
+      1,
+    );
+    assert.equal((await read("audit", { search: ".*" })).items.length, 0);
+    const audit = db.collection("auditLogs");
+    const sample = {
+      actor: "demo",
+      action: "email",
+      target: "v1",
+      environment: "UAT",
+      reason: email,
+    };
+    await audit.insertMany([
+      { ...sample, createdAt: new Date("2025-02-15T16:59:59Z") },
+      { ...sample, createdAt: new Date("2025-02-15T17:00:00Z") },
+      { ...sample, createdAt: new Date("2025-02-16T16:59:59Z") },
+      { ...sample, createdAt: new Date("2025-02-16T17:00:00Z") },
+      {
+        ...sample,
+        createdAt: new Date("2025-02-16T16:59:59Z"),
+        environment: "other",
+      },
+    ]);
+    const matching = await read("audit", {
+      from: "2025-02-16",
+      to: "2025-02-16",
+      outcome: "completed",
+      search: "DEMO",
+    });
+    assert.equal(matching.items.length, 2);
+    assert.ok(!JSON.stringify(matching).includes(email));
+    const recorded = await audit.find({ source: { $exists: true } }).toArray();
+    assert.ok(!JSON.stringify(recorded).includes(email));
+    assert.ok(!JSON.stringify(recorded).includes(adminPassword));
+    assert.ok(
+      recorded.some((r) => r.outcome === "failed" && r.code === "INVALID"),
+    );
     const pageOne = await history(),
       pageTwo = await history({ page: 2 });
     assert.equal(pageOne.total, 26);

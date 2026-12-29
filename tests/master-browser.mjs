@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import ExcelJS from "exceljs";
 import config from "../app/server/communication.json" with { type: "json" };
 
 const root = new URL(process.env.TEST_ROOT || "http://127.0.0.1:3000");
@@ -70,6 +71,7 @@ const values = {
 };
 let version = 1;
 const writes = [],
+  fileEvents = [],
   tripRequests = [],
   errors = [];
 const browser = await chromium.launch({ headless: true, executablePath });
@@ -186,6 +188,9 @@ try {
           });
         case "notices":
           return route.fulfill({ json: { items: [] } });
+        case "auditFile":
+          fileEvents.push(body);
+          return route.fulfill({ json: { ok: true } });
         case "config":
           return route.fulfill({
             json: {
@@ -231,6 +236,75 @@ try {
       });
   }
   await page.goto(new URL("/admin?area=master-data&lang=en", root).href);
+  await visible.waitFor();
+  const [template] = await Promise.all([
+    page.waitForEvent("download"),
+    button("Excel template").click(),
+  ]);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.readFile(await template.path());
+  const sheet = workbook.getWorksheet("provinces");
+  assert.equal(sheet.getCell("A2").value, "bangkok");
+  sheet.getCell("B2").value = "Bangkok City";
+  sheet.getRow(4).values = ["", "Nan", "น่าน", "Yes"];
+  const choose = async (buffer) => {
+    const [picker] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      button("Import Excel").click(),
+    ]);
+    await picker.setFiles({
+      name: "provinces.xlsx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer,
+    });
+  };
+  const modal = page.getByRole("dialog");
+  const apply = modal.getByRole("button", { name: "Apply to editor" });
+  const cancel = modal.getByRole("button", { name: "Cancel" });
+  await choose(Buffer.from("not a spreadsheet"));
+  await modal.getByRole("alert").waitFor();
+  assert.ok(await apply.isDisabled());
+  await cancel.click();
+  await modal.waitFor({ state: "hidden" });
+  const buffer = await workbook.xlsx.writeBuffer();
+  await choose(buffer);
+  await modal.getByText("New 1 · Updated 1").waitFor();
+  await layout("import-mobile");
+  await cancel.click();
+  await modal.waitFor({ state: "hidden" });
+  assert.equal(await options.count(), 2);
+  await choose(buffer);
+  await apply.click();
+  await modal.waitFor({ state: "hidden" });
+  assert.deepEqual(await options.allTextContents(), [
+    "Bangkok City",
+    "Chon Buri",
+    "Nan",
+  ]);
+  assert.ok(await button("Publish").isDisabled());
+  assert.deepEqual(writes, []);
+  assert.deepEqual(
+    fileEvents.map(({ outcome, count }) => [outcome, count]),
+    [
+      ["started", 0],
+      ["completed", 2],
+      ["started", 0],
+      ["failed", 0],
+      ["started", 0],
+      ["cancelled", 0],
+      ["started", 0],
+      ["completed", 2],
+    ],
+  );
+  assert.ok(
+    fileEvents.every(
+      (event) =>
+        Object.keys(event).sort().join(",") ===
+        "action,count,operation,outcome,requestId",
+    ),
+  );
+  await page.reload();
   await visible.waitFor();
   assert.ok(
     await visible.isDisabled(),

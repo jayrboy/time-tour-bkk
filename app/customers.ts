@@ -49,7 +49,7 @@ export type CustomerHistory = {
   }[];
 };
 
-// Only aggregate figures leave the dashboard. Omit contact and free-text search fields.
+// The summary CSV omits contact details and free-text searches.
 export function customerSummaryCsv(
   summary: CustomerReport["summary"],
   filters: { from?: string; to?: string },

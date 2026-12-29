@@ -1,10 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { login, logout, staff, users, changeAccount } from "../../server/auth";
+import {
+  login,
+  logout,
+  staff,
+  users,
+  changeAccount,
+  rateLimit,
+} from "../../server/auth";
 import { db } from "../../server/db";
 import { emailStatus } from "../../server/email";
 import { storageStatus } from "../../server/storage";
 import { customers, customerHistory } from "../../server/customers";
+import {
+  auditAction,
+  auditFailure,
+  auditFile,
+  auditPage,
+} from "../../server/audit";
 import { environment, secureRequest } from "../../server/hosting";
 import {
   allowed,
@@ -37,6 +50,8 @@ export async function POST(req: NextRequest) {
   )
     return json({}, 415);
   if (req.headers.get("sec-fetch-site") === "cross-site") return denied();
+  let tracked:
+    { actor: string; action: string; requestId?: string } | undefined;
   try {
     const body = await req.json();
     if (
@@ -64,7 +79,9 @@ export async function POST(req: NextRequest) {
       return res;
     }
     if (action === "logout") {
+      const actor = await staff(req);
       await logout(req);
+      if (actor) await auditAction(actor.id, "logout");
       const res = json({ ok: true });
       res.cookies.delete("ttbStaff");
       return res;
@@ -93,7 +110,7 @@ export async function POST(req: NextRequest) {
     if (action === "history" && user.role !== "staff") {
       const logs = await audit
         .find(
-          { environment },
+          { environment, source: { $exists: false } },
           { projection: { actor: 1, action: 1, target: 1, createdAt: 1 } },
         )
         .sort({ createdAt: -1 })
@@ -102,7 +119,11 @@ export async function POST(req: NextRequest) {
       return json({ rows: await history(), logs });
     }
     if (["draft", "publish", "rollback"].includes(action) && canEdit.length) {
-      await saveRevision(user, action, body);
+      tracked = { actor: user.id, action };
+      const revision = await saveRevision(user, action, body);
+      await auditAction(user.id, action, {
+        target: "v" + revision.version + " · " + revision.changes.join(", "),
+      });
       return json({ ok: true });
     }
     if (action === "ping" && user.role === "developer") {
@@ -116,12 +137,57 @@ export async function POST(req: NextRequest) {
       });
     }
     if (!admin) return denied();
+    if (
+      [
+        "createAccount",
+        "updateAccount",
+        "deleteAccount",
+        "role",
+        "sign",
+        "announce",
+        "withdraw",
+      ].includes(action)
+    )
+      tracked = { actor: user.id, action };
     let target: string;
     switch (action) {
-      case "customers":
-        return json(await customers(body));
-      case "customerHistory":
-        return json(await customerHistory(body));
+      case "audit":
+        return json(await auditPage(body));
+      case "auditFile":
+        if (!(await rateLimit("file-events:" + user.id, 120, 60)))
+          throw Error("LIMIT");
+        await auditFile(user.id, body);
+        return json({ ok: true });
+      case "customers": {
+        const requestId =
+          body.export === true ? z.uuid().parse(body.requestId) : undefined;
+        tracked = {
+          actor: user.id,
+          action: requestId ? "customers.export" : "customers",
+          requestId,
+        };
+        const result = await customers(body);
+        if (requestId || result.page === 1)
+          await auditAction(
+            user.id,
+            tracked.action,
+            requestId
+              ? {
+                  requestId,
+                  count: result.items.length,
+                  target: "p" + result.page,
+                }
+              : { count: result.summary.customers },
+          );
+        return json(result);
+      }
+      case "customerHistory": {
+        tracked = { actor: user.id, action };
+        const result = await customerHistory(body);
+        if (result.page === 1)
+          await auditAction(user.id, action, { count: result.total });
+        return json(result);
+      }
       case "storage":
         return json(await storageStatus());
       case "accounts":
@@ -151,15 +217,11 @@ export async function POST(req: NextRequest) {
       default:
         return denied();
     }
-    await audit.insertOne({
-      actor: user.id,
-      action,
-      target,
-      environment,
-      createdAt: new Date(),
-    });
+    await auditAction(user.id, action, { target });
     return json({ ok: true });
   } catch (e) {
+    if (tracked)
+      await auditFailure(tracked.actor, tracked.action, e, tracked.requestId);
     const error = e instanceof Error ? e.message : "";
     if (error === "FORBIDDEN") return denied();
     if (error === "STALE" || error === "ACCOUNT_EXISTS")

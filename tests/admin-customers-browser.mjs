@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import ExcelJS from "exceljs";
+import { PageSizes, PDFDocument, PDFName } from "pdf-lib";
 import { chromium } from "playwright-core";
 
 const root = new URL(process.env.TEST_ROOT || "http://127.0.0.1:3000");
@@ -13,6 +16,8 @@ const executablePath =
     "/usr/bin/chromium",
   ].find(existsSync);
 const url = new URL("/admin?area=customers&lang=en", root).href;
+const out = process.env.UI_SNAPSHOTS;
+if (out) mkdirSync(out, { recursive: true });
 const email = "alex.traveller@example.test";
 const alex = {
   name: "Alex Traveller",
@@ -30,6 +35,7 @@ const bo = {
   ...alex,
   name: "Bo Smith",
   email: "bo@example.test",
+  phone: "0820000000",
   confirmed: 1,
   cancelled: 0,
   passengers: 2,
@@ -55,6 +61,7 @@ try {
   const page = await browser.newPage({ serviceWorkers: "block" });
   page.setDefaultTimeout(10000);
   const errors = [],
+    audits = [],
     calls = [];
   let role = "staff";
   page.on("pageerror", (e) => errors.push(e.message));
@@ -77,6 +84,10 @@ try {
           canEdit: [],
         });
       if (body.action === "notices") return reply({ items: [] });
+      if (role === "admin" && body.action === "auditFile") {
+        audits.push(body);
+        return reply({ ok: true });
+      }
       calls.push(body);
       if (role === "admin" && body.action === "customers") {
         const filtered = !!body.search;
@@ -134,6 +145,126 @@ try {
       "Customer page exceeds phone width",
     );
 
+  async function exportReport(label, extension, filters = {}) {
+    const start = calls.length,
+      events = audits.length;
+    const operation = "customers." + extension;
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      page.waitForResponse((response) => {
+        if (!response.url().endsWith("/api/admin")) return false;
+        const body = response.request().postDataJSON();
+        return body.operation === operation && body.outcome === "completed";
+      }),
+      button(panel, label).click(),
+    ]);
+    const pages = filters.search ? [1] : [1, 2];
+    const audit = audits.slice(events);
+    const { requestId } = audit[0];
+    assert.match(requestId, /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i);
+    // No filter text, contact details or file contents belong in audit records.
+    assert.deepEqual(
+      audit,
+      ["started", "completed"].map((outcome) => ({
+        action: "auditFile",
+        operation,
+        outcome,
+        requestId,
+        count: pages.length,
+      })),
+    );
+    assert.deepEqual(
+      calls.slice(start),
+      (extension === "csv" ? [] : pages).map((page) => ({
+        action: "customers",
+        export: true,
+        requestId,
+        page,
+        ...filters,
+      })),
+    );
+    assert.ok(file.suggestedFilename().endsWith("." + extension));
+    if (out && extension !== "csv")
+      await file.saveAs(
+        join(out, (filters.search ? "filtered-" : "") + operation),
+      );
+    return readFileSync(await file.path());
+  }
+
+  async function checkExports(filters) {
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(
+      await exportReport("Export Excel", "xlsx", filters),
+    );
+    const rows = [];
+    workbook.worksheets[0].eachRow((row) => rows.push(row.values));
+    for (const person of filters ? [alex] : [alex, bo]) {
+      const matches = rows.filter((row) => row.includes(person.name));
+      assert.equal(matches.length, 1);
+      for (const value of [
+        person.email,
+        person.phone,
+        person.confirmed,
+        person.value,
+      ])
+        assert.ok(
+          matches[0].includes(value),
+          "Expected typed Excel cell " + value,
+        );
+    }
+    if (filters) {
+      const data = JSON.stringify(
+        workbook.worksheets.map((sheet) => sheet.getSheetValues()),
+      );
+      for (const value of [bo.name, bo.email, bo.phone])
+        assert.ok(!data.includes(value));
+    }
+
+    if (!filters) await button(page, "TH").click();
+    // The PDF embeds page images, so inspect the text before rasterization.
+    await page.evaluate(() => {
+      const canvas = CanvasRenderingContext2D.prototype;
+      const draw = canvas.fillText,
+        labels = [];
+      canvas.fillText = function (text, ...args) {
+        labels.push(text);
+        draw.call(this, text, ...args);
+      };
+      window.finishReport = () => {
+        canvas.fillText = draw;
+        return labels;
+      };
+    });
+    const bytes = await exportReport(
+      filters ? "Export PDF" : "ส่งออก PDF",
+      "pdf",
+      filters,
+    );
+    const labels = await page.evaluate(() => window.finishReport());
+    for (const key of ["name", "email", "phone"]) {
+      assert.ok(labels.includes(alex[key]));
+      assert.equal(labels.includes(bo[key]), !filters);
+    }
+    assert.ok(labels.includes(filters ? "Customer report" : "รายงานลูกค้า"));
+    const pdf = await PDFDocument.load(bytes);
+    assert.equal(pdf.getPageCount(), 1);
+    const sheet = pdf.getPage(0);
+    const [height, width] = PageSizes.A4;
+    assert.ok(Math.abs(sheet.getWidth() - width) < 1);
+    assert.ok(Math.abs(sheet.getHeight() - height) < 1);
+    const objects = sheet.node.Resources().lookup(PDFName.of("XObject"));
+    assert.ok(
+      objects
+        .values()
+        .some(
+          (ref) =>
+            pdf.context.lookup(ref).dict.get(PDFName.of("Subtype")) ===
+            PDFName.of("Image"),
+        ),
+    );
+    if (!filters) await button(page, "EN").click();
+  }
+
   for (role of ["staff", "viewer", "developer"]) {
     await page.goto(url);
     await panel.getByText("No notifications yet.").waitFor();
@@ -167,6 +298,8 @@ try {
   await button(panel, "Next page").click();
   await button(panel, "Booking history for " + bo.email).waitFor();
   assert.equal(calls.at(-1).page, 2);
+  await checkExports();
+  assert.ok(await button(panel, "Booking history for " + bo.email).isVisible());
 
   await page.setViewportSize({ width: 360, height: 800 });
   const filters = { search: email, from: "2026-11-01", to: "2026-11-30" };
@@ -176,14 +309,15 @@ try {
   assert.ok(await apply.isDisabled());
   for (const [name, value] of Object.entries(filters))
     await field(name).fill(value);
+  for (const label of ["Export Excel", "Export PDF"])
+    assert.ok(await button(panel, label).isDisabled());
   await apply.click();
   await history.waitFor();
   assert.deepEqual(calls.at(-1), { action: "customers", page: 1, ...filters });
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    button(panel, "Export summary CSV").click(),
-  ]);
-  const csv = readFileSync(await download.path(), "utf8");
+  await checkExports(filters);
+  const csv = (
+    await exportReport("Export summary CSV", "csv", filters)
+  ).toString("utf8");
   assert.match(csv, /"Confirmed booking value \(THB\)",9000/);
   assert.match(csv, /Riverside trip",2/);
   assert.ok(csv.includes(filters.from) && csv.includes(filters.to));
@@ -248,7 +382,7 @@ try {
   await panel.getByRole("heading", { name: "Workflow" }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "Admin customer access, reporting, filters and all-time history passed.",
+    "Admin customer access, filtered exports, file audits and all-time history passed.",
   );
 } finally {
   await browser.close();

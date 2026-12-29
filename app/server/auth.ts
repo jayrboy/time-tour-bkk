@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { db } from "./db";
+import { auditAction } from "./audit";
 import { environment } from "./hosting";
 import { createCredential, verifyCredential } from "./admin-credentials";
 import { roles, type Account, type Role } from "../platform";
@@ -302,13 +303,18 @@ export async function login(input: string, password: string) {
   )
     return null;
   if (!(await rateLimit("login:" + id, 15, 300))) return null;
+  // Only record an account identifier after it has been recognized and rate limited.
+  const rejected = async () => {
+    await auditAction(id, "login", { outcome: "failed", code: "CREDENTIALS" });
+    return null;
+  };
   if (
     id === "admin" ||
     !builtin ||
     row?.passwordHash ||
     row?.credentialVersion
   ) {
-    if (!(await verifyCredential(row, password))) return null;
+    if (!(await verifyCredential(row, password))) return rejected();
   } else {
     // Legacy env credentials are considered only for built-in accounts that
     // have never had a database password set.
@@ -320,7 +326,7 @@ export async function login(input: string, password: string) {
         Buffer.from(digest(password)),
       )
     )
-      return null;
+      return rejected();
   }
   const { credentialVersion, sessionVersion } = row ?? {};
   const token = randomBytes(32).toString("hex");
@@ -342,7 +348,9 @@ export async function login(input: string, password: string) {
     await sessions.deleteOne({ _id: session._id });
     return null;
   }
-  return staffToken(token);
+  const signed = await staffToken(token);
+  await auditAction(id, "login");
+  return signed;
 }
 async function sessionKey(req: NextRequest) {
   const id = await verify(req.cookies.get("ttbStaff")?.value, "staff");

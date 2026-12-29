@@ -14,6 +14,19 @@
   padding: 0;
   border: 0;
 }
+.change {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.change b {
+  color: #00685b;
+  font-size: 14px;
+}
+.change del {
+  color: #596f68;
+  font-size: 14px;
+}
 .bar,
 .link,
 .preview strong {

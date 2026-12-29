@@ -209,6 +209,16 @@ test(
       .collection("auditLogs")
       .find({ actor: "admin" })
       .toArray();
+    assert.ok(
+      audit.some(
+        (row) => row.action === "login" && row.outcome === "completed",
+      ),
+    );
+    assert.ok(
+      await db
+        .collection("auditLogs")
+        .findOne({ action: "login", outcome: "failed", code: "CREDENTIALS" }),
+    );
     for (const action of [
       "createAccount",
       "updateAccount",

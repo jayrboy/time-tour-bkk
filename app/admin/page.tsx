@@ -23,6 +23,7 @@ import PasswordField from "./PasswordField";
 import DatabaseStatus from "./DatabaseStatus";
 import Operations from "./Operations";
 import Customers from "./Customers";
+import AuditLog from "./AuditLog";
 import Navigation, { menuFor } from "./Navigation";
 import Workflow from "./Workflow";
 import { News, QrGenerator, Deliveries, History, Integrations } from "./Tools";
@@ -72,6 +73,7 @@ function Workspace() {
     workflow: <Workflow go={go} />,
     operations: <Operations />,
     customers: <Customers />,
+    audit: <AuditLog />,
     inbox: <StaffChat lang={lang} />,
     announcements: <News />,
     "qr-codes": <QrGenerator />,

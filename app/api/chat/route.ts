@@ -326,7 +326,6 @@ export async function POST(req: NextRequest) {
           createdAt: instant(),
           environment,
           team: patch.team ?? room.team,
-          ...(action.op === "transfer" ? { reason: action.reason } : {}),
         });
       return respond({ ok: true });
     }

@@ -13,9 +13,10 @@ import type { Values } from "../server/settings";
 import type { MasterItem, Pickup } from "../master-data";
 import { mapURL, money } from "../passenger/model";
 import { useAdmin } from "./client";
+import MasterExcel from "./MasterExcel";
+import type { MasterGroup } from "./master-excel";
 import styles from "./MasterData.module.css";
 
-type Group = "provinces" | "pickups";
 type Props = {
   values: Values;
   saved: Values;
@@ -26,7 +27,7 @@ const isPickup = (item: MasterItem): item is Pickup => "point" in item;
 
 export default function MasterData({ values, saved, edit, busy }: Props) {
   const { lang, t } = useAdmin();
-  const [group, setGroup] = useState<Group>("provinces");
+  const [group, setGroup] = useState<MasterGroup>("provinces");
   const [selected, select] = useState("");
   const entries: MasterItem[] = values[group];
   const visible = entries.filter((row) => row.active);
@@ -76,7 +77,7 @@ export default function MasterData({ values, saved, edit, busy }: Props) {
         value={group}
         variant="fullWidth"
         aria-label={t("Option lists", "กลุ่มตัวเลือก")}
-        onChange={(_, next: Group) => {
+        onChange={(_, next: MasterGroup) => {
           setGroup(next);
           select("");
         }}
@@ -88,16 +89,27 @@ export default function MasterData({ values, saved, edit, busy }: Props) {
         <strong>
           {t("Enabled", "เปิดใช้")} {visible.length} / {entries.length}
         </strong>
-        <Button
-          onClick={add}
-          variant="contained"
-          startIcon={<Plus size={17} />}
-          disabled={entries.length >= 100}
-        >
-          {province
-            ? t("Add province", "เพิ่มจังหวัด")
-            : t("Add pickup", "เพิ่มจุดรับ")}
-        </Button>
+        <div className="actions">
+          <MasterExcel
+            key={group}
+            group={group}
+            values={values}
+            apply={(items, id) => {
+              update(items);
+              select(id);
+            }}
+          />
+          <Button
+            onClick={add}
+            variant="contained"
+            startIcon={<Plus size={17} />}
+            disabled={entries.length >= 100}
+          >
+            {province
+              ? t("Add province", "เพิ่มจังหวัด")
+              : t("Add pickup", "เพิ่มจุดรับ")}
+          </Button>
+        </div>
       </div>
       <div className={styles.layout}>
         <div className={styles.list}>

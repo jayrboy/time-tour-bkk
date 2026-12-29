@@ -33,6 +33,32 @@ export async function api<T = unknown>(
   if (!res.ok) throw Object.assign(Error(data.error || "ERROR"), { data });
   return data;
 }
+// Only expose a result for the current request, even when two searches finish out of order.
+export function useReport<T>(
+  action: "customers" | "customerHistory" | "audit",
+  query: object,
+) {
+  const { notify } = useAdmin();
+  const [response, setResponse] = useState<{ query: object; data?: T }>();
+  useEffect(() => {
+    let current = true;
+    api<T>(action, query)
+      .then((data) => {
+        if (current) setResponse({ query, data });
+      })
+      .catch((error) => {
+        if (!current) return;
+        if (error instanceof Error && error.message === "LOGIN") notify(error);
+        else setResponse({ query });
+      });
+    return () => {
+      current = false;
+    };
+  }, [action, query, notify]);
+  const loading = response?.query !== query;
+  return { loading, data: loading ? undefined : response?.data };
+}
+
 export function useResource<T>(action: string, route = "admin", interval = 0) {
   const { lang, notify } = useAdmin();
   const [data, setData] = useState<T>();
