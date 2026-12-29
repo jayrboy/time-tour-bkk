@@ -1,7 +1,7 @@
 import type { Choice, Reply } from "../chat/types";
 import { defaultPickups, pickupIdFor, type Pickup } from "../master-data";
 import { tourTimes, tourSlots, type CatalogTour } from "../tour-catalog";
-import { calendarDate, validDay } from "../passenger/model";
+import { calendarDate, duration, validDay } from "../passenger/model";
 
 export const travelDate = calendarDate;
 
@@ -330,8 +330,8 @@ export async function answer(
   const pickup = "Pickup · " + point.name[0];
   const terms = airport
     ? "One-way airport transfer. Enter your Bangkok hotel address on the booking form. Travel time depends on traffic."
-    : (tour.durationMinutes ?? 510) / 60 +
-      " hours per day including hotel drop-off. Expressway tolls, tollway charges and parking are extra.";
+    : duration(tour, 0) +
+      " per day including hotel drop-off. Expressway tolls, tollway charges and parking are extra.";
   if (
     /pickup (?:points|options)|where.*pick|จุดรับ.*(ไหน|อะไร)|รับที่ไหน/.test(text)
   )

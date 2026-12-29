@@ -111,6 +111,13 @@ export function clockTime(minutes: number) {
 export function tourSlots(tour?: TourClock): TourSlot[] {
   return tour?.departures?.length === 5 ? [...allSlots] : ["morning", "late"];
 }
+
+// Leave 15 minutes after the latest return for the car to turn around.
+export function maxTourDuration(departures: string[]) {
+  const last = toMinutes(departures.at(-1) ?? "");
+  const pickup = last - (departures.length === 2 ? 30 : 0);
+  return Number.isFinite(pickup) ? Math.min(1200, 23 * 60 + 44 - pickup) : 1200;
+}
 export function tourTimes(slot: TourSlot, tour?: TourClock) {
   const departures = tour?.departures ?? ["07:30", "08:30"];
   const index = tourSlots(tour).indexOf(slot);
@@ -224,10 +231,8 @@ export function tourValidation(tour: CatalogTour): string[] | null {
   if (!tour.departures.every((t) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t)))
     return ["Enter both departure times.", "ระบุเวลาออกเดินทางทั้งสองรอบ"];
   const minutes = tour.departures.map(toMinutes);
-  const first = minutes[0],
-    last = minutes.at(-1)!;
   if (
-    first < 45 ||
+    minutes[0] < 45 ||
     ![2, 5].includes(minutes.length) ||
     minutes.some((n, i) => i > 0 && n <= minutes[i - 1])
   )
@@ -238,8 +243,7 @@ export function tourValidation(tour: CatalogTour): string[] | null {
   if (
     !Number.isInteger(tour.durationMinutes) ||
     tour.durationMinutes < 60 ||
-    tour.durationMinutes > 1200 ||
-    last + tour.durationMinutes - (minutes.length === 2 ? 30 : 0) > 1424
+    tour.durationMinutes > maxTourDuration(tour.departures)
   )
     return [
       "Allow 60–1,200 minutes from pickup to return. Return by 23:44.",

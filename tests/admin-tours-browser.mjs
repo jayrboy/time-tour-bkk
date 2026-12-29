@@ -17,6 +17,10 @@ const values = {
   tours: ["Old city", "Chinatown", "Coast"].map((label) => ({
     name: [label, label],
     active: true,
+    ...(label === "Old city" && {
+      departures: ["07:30", "08:30"],
+      durationMinutes: 660,
+    }),
     stops: [
       ["A", "ก"],
       ["B", "ข"],
@@ -110,6 +114,10 @@ try {
       ),
       "Tour editor overflows",
     );
+  const minutes = field("Duration (min)");
+  await minutes.fill("480");
+  assert.match(await preview.innerText(), /Meet 07:00 · Travel 07:30–15:00/);
+  await minutes.fill("660");
   await button("Add tour").click();
   await field("Reason for change").fill("Customer test");
   assert.ok(await button("Publish").isDisabled());
@@ -127,7 +135,34 @@ try {
   assert.equal(await field("Tour fare (THB)").inputValue(), "700");
   assert.equal(await field("Minimum days").count(), 0);
   assert.equal(await field("Web discount (%)").count(), 0);
+  assert.equal(await minutes.inputValue(), "120");
+  assert.match(await preview.innerText(), /One way/);
+  assert.doesNotMatch(await preview.innerText(), /07:30–/);
   await kind.selectOption("province");
+  assert.equal(await minutes.inputValue(), "510");
+  assert.match(await preview.innerText(), /8 hours 30 min per day/);
+  assert.match(await panel.innerText(), /07:30 – 16:00/);
+  assert.match(await panel.innerText(), /09:30 – 18:00/);
+  for (const invalid of ["", "59", "480.5", "855"]) {
+    await minutes.fill(invalid);
+    assert.equal(await minutes.getAttribute("aria-invalid"), "true");
+    assert.ok(await button("Publish").isDisabled());
+    assert.doesNotMatch(await panel.innerText(), /NaN/);
+  }
+  await minutes.fill("854");
+  assert.match(await preview.innerText(), /09:30–23:44/);
+  assert.ok(await button("Publish").isEnabled());
+  await minutes.fill("480");
+  await kind.selectOption("bangkok");
+  assert.equal(await minutes.inputValue(), "480");
+  await kind.selectOption("province");
+  assert.equal(await minutes.inputValue(), "480");
+  await page.getByRole("button", { name: "TH", exact: true }).click();
+  assert.equal(await field("ระยะเวลา (นาที)").inputValue(), "480");
+  const thai = panel.getByRole("region", { name: "ตัวอย่างแบบสด" });
+  assert.match(await thai.innerText(), /8 ชม\. ต่อวัน/);
+  assert.match(await thai.innerText(), /เดินทาง 07:30–15:30/);
+  await page.getByRole("button", { name: "EN", exact: true }).click();
   await field("Tour fare (THB)").fill("5000");
   await field("Web discount (%)").fill("20");
   await field("Minimum days").fill("2");
@@ -157,8 +192,9 @@ try {
   const text = await preview.innerText();
   for (const fragment of ["Hills", "ชมเขา", "Mountain → Park"])
     assert.ok(text.includes(fragment), fragment);
-  assert.match(await panel.innerText(), /07:30 – 16:00/);
-  assert.match(await panel.innerText(), /09:30 – 18:00/);
+  assert.match(text, /8 hours per day/);
+  assert.match(text, /07:30–15:30/);
+  assert.match(await panel.innerText(), /09:30 – 17:30/);
   await fit();
   await page.setViewportSize({ width: 1400, height: 980 });
   await fit();
@@ -184,7 +220,7 @@ try {
   assert.equal(tours[3].kind, "province");
   assert.equal(tours[3].baseFare, 5000);
   assert.equal(tours[3].discount, 20);
-  assert.equal(tours[3].durationMinutes, 510);
+  assert.equal(tours[3].durationMinutes, 480);
   assert.deepEqual(tours[3].departures, [
     "07:30",
     "08:00",

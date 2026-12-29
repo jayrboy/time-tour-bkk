@@ -223,7 +223,14 @@ test("five departures, alternative plans, multi-day minima and airport pickup", 
   assert.equal(first.choice.days, 2);
   assert.equal(first.choice.slot, "nine");
   assert.equal(first.departures.length, 5);
-  assert.match(first.text, /8.5 hours/);
+  assert.match(first.text, /8 hours 30 min per day/);
+  const adjusted = await answer("Hua Hin duration", 0, current, {
+    ...config,
+    tours: tours.map((tour, i) =>
+      i === 3 ? { ...tour, durationMinutes: 485 } : tour,
+    ),
+  });
+  assert.match(adjusted.text, /8 hours 5 min per day/);
   assert.match(first.text, /parking/);
   const tooShort = await answer(
     "Kanchanaburi price for 1 day",

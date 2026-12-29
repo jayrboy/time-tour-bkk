@@ -11,6 +11,7 @@ import {
 } from "../tour-catalog";
 import {
   bangkokTime,
+  duration,
   money,
   photo,
   pickup,
@@ -109,15 +110,23 @@ function Tour({ values, tour }: Props) {
               )}
               {t("Up to ", "สูงสุด ")}
               {route.maxPassengers}
-              {t(" passengers", " คน")} · {route.durationMinutes}
-              {t(" min", " นาที")}
+              {t(" passengers", " คน")} · {duration(route, lang)}
+              {route.kind !== "airport" && t(" per day", " ต่อวัน")}
             </small>
             {tourSlots(route).map((slot) => {
               const times = tourTimes(slot, route);
               return (
                 <small key={slot}>
-                  {t("Meet", "นัดพบ")} {times.meetTime} · {t("Travel", "เดินทาง")}{" "}
-                  {times.departureTime}–{times.returnTime}
+                  {times.meetTime !== times.departureTime && (
+                    <>
+                      {t("Meet", "นัดพบ")} {times.meetTime} ·{" "}
+                    </>
+                  )}
+                  {route.kind === "airport"
+                    ? t("Pickup", "เวลารับ")
+                    : t("Travel", "เดินทาง")}{" "}
+                  {times.departureTime}
+                  {route.kind !== "airport" && "–" + times.returnTime}
                 </small>
               );
             })}

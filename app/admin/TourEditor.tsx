@@ -20,10 +20,16 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { mapURL, money, photo } from "../passenger/model";
+import { duration, mapURL, money, photo } from "../passenger/model";
 import type { Values } from "../server/settings";
 import { photoBytes } from "../upload-limits";
-import { newTour, requiredDays, tourSlots, tourTimes } from "../tour-catalog";
+import {
+  newTour,
+  requiredDays,
+  maxTourDuration,
+  tourSlots,
+  tourTimes,
+} from "../tour-catalog";
 import { useAdmin } from "./client";
 import styles from "./TourEditor.module.css";
 
@@ -449,6 +455,11 @@ export default function TourEditor({
   const kind = route.kind ?? "province";
   const airport = kind === "airport";
   const legacy = route.departures.length === 2;
+  const maximum = maxTourDuration(route.departures);
+  const validDuration =
+    Number.isInteger(route.durationMinutes) &&
+    route.durationMinutes >= 60 &&
+    route.durationMinutes <= maximum;
   const floor = requiredDays(route);
   const edit: Edit = (patch) =>
     change(
@@ -465,11 +476,12 @@ export default function TourEditor({
       baseFare: isDefault ? fare[next] : route.baseFare,
       discount: next === "province" ? route.discount : null,
       minDays: next === "airport" ? 1 : Math.max(minimum, route.minDays || 1),
-      durationMinutes: legacy
-        ? route.durationMinutes
-        : next === "airport"
-          ? 120
-          : 510,
+      durationMinutes:
+        legacy || airport === (next === "airport")
+          ? route.durationMinutes
+          : next === "airport"
+            ? 120
+            : 510,
     });
   }
   function regionalDefaults(next: Tour["kind"], region: typeof province) {
@@ -817,8 +829,8 @@ export default function TourEditor({
             <small>
               {airport
                 ? t(
-                    "One way from a Bangkok hotel to the airport.",
-                    "รับจากโรงแรมในกรุงเทพฯ ไปสนามบินเที่ยวเดียว",
+                    "One way from a Bangkok hotel to the airport. Duration reserves the car. Travel time depends on traffic.",
+                    "รับจากโรงแรมในกรุงเทพฯ ไปสนามบินเที่ยวเดียว ระยะเวลาใช้กันคิวรถ เวลาเดินทางจริงขึ้นอยู่กับการจราจร",
                   )
                 : legacy
                   ? t(
@@ -826,8 +838,8 @@ export default function TourEditor({
                       "เวลาไทย ระยะเวลารวมช่วงนัดพบก่อนรถออก 30 นาที",
                     )
                   : t(
-                      "Each day includes 8½ hours from pickup through hotel drop-off, Bangkok time.",
-                      "บริการวันละ 8 ชั่วโมง 30 นาทีตั้งแต่รับจนถึงส่งโรงแรม ตามเวลาไทย",
+                      "Daily duration runs from pickup to hotel drop-off, Bangkok time.",
+                      "ระยะเวลาต่อวันนับตั้งแต่รับผู้โดยสารจนถึงส่งกลับโรงแรม ตามเวลาไทย",
                     )}
             </small>
             {!legacy && (
@@ -837,7 +849,7 @@ export default function TourEditor({
                   return (
                     <b key={slot}>
                       {departureTime}
-                      {!airport && " – " + returnTime}
+                      {!airport && validDuration && " – " + returnTime}
                     </b>
                   );
                 })}
@@ -885,33 +897,50 @@ export default function TourEditor({
                   }
                 />
               )}
-              {(["durationMinutes", "maxPassengers"] as const)
-                .filter((key) => legacy || key === "maxPassengers")
-                .map((key) => (
-                  <TextField
-                    key={key}
-                    type="number"
-                    size="small"
-                    label={
-                      key === "durationMinutes"
-                        ? t("Duration (min)", "ระยะเวลา (นาที)")
-                        : t("Passengers (1–4)", "ผู้โดยสารสูงสุด (1–4)")
-                    }
-                    slotProps={{
-                      htmlInput: {
-                        min: key === "durationMinutes" ? 60 : 1,
-                        max: key === "durationMinutes" ? 1200 : 4,
-                      },
-                    }}
-                    value={Number.isFinite(route[key]) ? route[key] : ""}
-                    onChange={(e) =>
-                      edit({
-                        [key]:
-                          e.target.value === "" ? NaN : Number(e.target.value),
-                      })
-                    }
-                  />
-                ))}
+              <TextField
+                type="number"
+                size="small"
+                label={t("Duration (min)", "ระยะเวลา (นาที)")}
+                slotProps={{ htmlInput: { min: 60, max: maximum, step: 1 } }}
+                error={!validDuration}
+                helperText={
+                  maximum < 60
+                    ? t(
+                        "Choose an earlier last departure.",
+                        "เลือกรอบสุดท้ายให้เร็วขึ้น",
+                      )
+                    : !validDuration
+                      ? t(
+                          `Enter 60–${maximum} whole minutes to finish by 23:44.`,
+                          `กรอกจำนวนเต็ม 60–${maximum} นาที เพื่อจบทริปภายใน 23:44 น.`,
+                        )
+                      : airport
+                        ? t("Vehicle reservation time", "เวลาที่กันคิวรถ")
+                        : duration(route, lang) + t(" per day", " ต่อวัน")
+                }
+                value={
+                  Number.isFinite(route.durationMinutes)
+                    ? route.durationMinutes
+                    : ""
+                }
+                onChange={(e) =>
+                  edit({ durationMinutes: Number(e.target.value || NaN) })
+                }
+              />
+              <TextField
+                type="number"
+                size="small"
+                label={t("Passengers (1–4)", "ผู้โดยสารสูงสุด (1–4)")}
+                slotProps={{ htmlInput: { min: 1, max: 4 } }}
+                value={
+                  Number.isFinite(route.maxPassengers)
+                    ? route.maxPassengers
+                    : ""
+                }
+                onChange={(e) =>
+                  edit({ maxPassengers: Number(e.target.value || NaN) })
+                }
+              />
             </div>
           </div>
           {airport ? (
