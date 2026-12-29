@@ -65,6 +65,17 @@ try {
   };
   await page.goto(root, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Find tours" }).waitFor();
+  await page.locator(".tt-card .tt-photo").first().waitFor();
+  const offsets = await page.locator(".tt-card").evaluateAll((cards) =>
+    cards.map((card) => {
+      const top = card.getBoundingClientRect().top;
+      return card.querySelector(".tt-photo").getBoundingClientRect().top - top;
+    }),
+  );
+  assert.ok(
+    offsets.every((gap) => Math.abs(gap) < 1),
+    "Covers must start at the top of every card",
+  );
   // The catalogue can contain multiple screens of lazy-loaded tour covers.
   // Only images already visible in the initial viewport affect this snapshot.
   await page.waitForFunction(() =>

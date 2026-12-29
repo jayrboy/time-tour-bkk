@@ -487,7 +487,9 @@ export default function Explore({
                       <div className="tt-photo">
                         <Image
                           src={photo(tour)}
-                          unoptimized={tour.image.startsWith("/api/")}
+                          unoptimized={tour.image.startsWith(
+                            "/api/tour-images/",
+                          )}
                           fill
                           sizes="(max-width: 700px) 95vw, 33vw"
                           alt={tour.place[lang]}

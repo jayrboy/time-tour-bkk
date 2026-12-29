@@ -331,7 +331,7 @@ export function Detail({
             <Image
               src={photo(tour)}
               alt=""
-              unoptimized={tour.image.startsWith("/api/")}
+              unoptimized={tour.image.startsWith("/api/tour-images/")}
               fill
               sizes="150px"
             />

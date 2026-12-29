@@ -142,6 +142,14 @@ export function tourRates(
 }
 export const tourImagePattern =
   /^(?:thailand|bangkok|sea|\/api\/covers\/(?:hua-hin|nakhon-nayok|ratchaburi|kanchanaburi|nakhon-pathom|chachoengsao|suvarnabhumi|bang-saen)|\/api\/tour-images\/[a-f0-9]{64})$/;
+
+// Keep existing catalog and gallery references valid without rewriting saved tours.
+export function bundledCover(image: string) {
+  const prefix = "/api/covers/";
+  if (image.startsWith(prefix) && tourImagePattern.test(image))
+    return `/covers/${image.slice(prefix.length)}.webp`;
+}
+
 export function tourValidation(tour: CatalogTour): string[] | null {
   const short = (pair: string[]) =>
     pair.length === 2 &&

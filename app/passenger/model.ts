@@ -1,4 +1,5 @@
 import {
+  bundledCover,
   tourSlots,
   type TourSlot,
   tourRates,
@@ -206,15 +207,18 @@ export function pickup(
 }
 export const mapURL = (point: Point) =>
   "https://www.google.com/maps/search/?api=1&query=" + point.join(",");
-export const photo = (tour: Pick<Tour, "image">) =>
-  tour.image.startsWith("/api/tour-images/") ||
-  tour.image.startsWith("/api/covers/")
-    ? tour.image
-    : ({
-        thailand: "/ayutthaya.webp",
-        sea: "/pattaya.webp",
-        bangkok: "/bangkok.jpg",
-      }[tour.image] ?? "/bangkok.jpg");
+export function photo({ image }: Pick<Tour, "image">) {
+  if (image.startsWith("/api/tour-images/")) return image;
+  return (
+    bundledCover(image) ??
+    {
+      thailand: "/ayutthaya.webp",
+      sea: "/pattaya.webp",
+      bangkok: "/bangkok.jpg",
+    }[image] ??
+    "/bangkok.jpg"
+  );
+}
 
 export function itinerary(
   tour: Tour,
