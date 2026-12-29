@@ -57,7 +57,10 @@ try {
     assert.equal(await card.locator("strong").textContent(), headline[i]);
     assert.equal(await card.locator("p").textContent(), body[i]);
   }
+  const announce = form.locator('button[type="submit"]');
+  assert.ok(await announce.isDisabled());
   await form.locator('input[value="staff"]').check();
+  assert.ok(await announce.isEnabled());
   await form.locator('input[name="pin"]').check();
   const times = form.locator('input[type="datetime-local"]');
   await times.first().fill("2030-04-02T14:15");

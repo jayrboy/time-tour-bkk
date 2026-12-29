@@ -339,8 +339,15 @@ function ReviewPanel({
                   )}
                 />
               )}
-              <div>
-                <strong>{t("Your rating", "ให้คะแนน")}</strong>
+              <div
+                role="radiogroup"
+                aria-required="true"
+                aria-labelledby="guest-rating-label"
+              >
+                <strong id="guest-rating-label">
+                  {t("Your rating", "ให้คะแนน")}
+                  <span aria-hidden="true">&nbsp;*</span>
+                </strong>
                 <Rating
                   className={styles.stars}
                   name="guest-rating"

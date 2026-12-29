@@ -9,6 +9,7 @@ export default function PasswordField({
   label,
   login = false,
   required = false,
+  onFilledChange,
   helperText,
 }: {
   t: Translate;
@@ -16,6 +17,7 @@ export default function PasswordField({
   label: string;
   login?: boolean;
   required?: boolean;
+  onFilledChange?: (filled: boolean) => void;
   helperText?: string;
 }) {
   const [visible, reveal] = useState(false);
@@ -28,6 +30,7 @@ export default function PasswordField({
       type={visible ? "text" : "password"}
       name={name}
       required={required}
+      onChange={(event) => onFilledChange?.(event.target.value !== "")}
       label={label}
       helperText={helperText}
       slotProps={{

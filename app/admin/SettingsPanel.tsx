@@ -7,9 +7,12 @@ import {
   FormControlLabel,
   Alert,
   MenuItem,
+  Stack,
   CircularProgress,
 } from "@mui/material";
 import { useAdmin, useResource, useSave } from "./client";
+import { AdminTable } from "./AdminTable";
+import { communicationLabels } from "./communication-labels";
 import { asBangkokInput, fromBangkokInput, localTime } from "../platform";
 import type { Values } from "../server/settings";
 import { normalizeTour, tourValidation } from "../tour-catalog";
@@ -30,6 +33,103 @@ type Data = {
   }[];
   preview: Record<string, Record<string, string | number>>;
 };
+
+function TemplateList({
+  templates,
+  values,
+  selected,
+  select,
+}: {
+  templates: Data["templates"];
+  values: Values["templates"];
+  selected: number;
+  select: (index: number) => void;
+}) {
+  const { t } = useAdmin();
+  const [search, setSearch] = useState("");
+  const columns = [
+    t("Event", "เหตุการณ์"),
+    t("Recipient", "ผู้รับ"),
+    t("Channel", "ช่องทาง"),
+    t("Language", "ภาษา"),
+    t("Status", "สถานะ"),
+  ];
+  const labels = communicationLabels(t);
+  const rows = templates.map(({ event, audience, channel, locale }, index) => {
+    const codes = [event, audience, channel, locale];
+    const cells = codes.map((code) => labels[code] ?? code);
+    return {
+      index,
+      event,
+      cells,
+      title: cells.join(" · "),
+      keywords: [...codes, ...cells].join(" ").toLowerCase(),
+    };
+  });
+  const terms = search.trim().toLowerCase().split(/\s+/);
+  const matches = rows.filter((row) =>
+    terms.every((term) => row.keywords.includes(term)),
+  );
+  return (
+    <>
+      <TextField
+        type="search"
+        size="small"
+        label={t("Search templates", "ค้นหาแม่แบบ")}
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+      <AdminTable
+        title={t("Message templates", "แม่แบบข้อความ")}
+        className="tt-template-list"
+        columns={columns}
+        empty={
+          matches.length
+            ? undefined
+            : t("No matching templates.", "ไม่พบแม่แบบที่ตรงกับคำค้น")
+        }
+      >
+        {matches.map(({ index, cells, event, title }) => (
+          <tr key={index} aria-current={selected === index}>
+            <th scope="row" data-label={columns[0]}>
+              <button
+                type="button"
+                className="tt-select"
+                aria-label={title}
+                aria-pressed={selected === index}
+                aria-controls="template-fields"
+                onClick={() => select(index)}
+              >
+                <small>{index + 1}</small>
+                <span>
+                  <strong>{cells[0]}</strong>
+                  <small className="tt-subline">{event}</small>
+                </span>
+              </button>
+            </th>
+            <td data-label={columns[1]}>{cells[1]}</td>
+            <td data-label={columns[2]}>{cells[2]}</td>
+            <td data-label={columns[3]}>{cells[3]}</td>
+            <td data-label={columns[4]}>
+              <span
+                className="tt-status"
+                data-tone={values[index].enabled ? undefined : "neutral"}
+              >
+                {values[index].enabled
+                  ? t("Enabled", "เปิดส่ง")
+                  : t("Disabled", "ปิดส่ง")}
+              </span>
+            </td>
+          </tr>
+        ))}
+      </AdminTable>
+      <strong id="template-selection" role="status">
+        {t("Editing", "กำลังแก้ไข")} {selected + 1} · {rows[selected].title}
+      </strong>
+    </>
+  );
+}
+
 export default function SettingsPanel({ area }: { area: string }) {
   const { data, refresh } = useResource<Data>("config");
   return data ? (
@@ -143,6 +243,7 @@ function Editor({
   ) => (
     <TextField
       type="number"
+      required
       label={label}
       value={Number.isFinite(v[key]) ? v[key] : ""}
       slotProps={{ htmlInput: { min, max, step } }}
@@ -311,6 +412,7 @@ function Editor({
             )}
             <TextField
               select
+              required
               label={t("Email simulation", "จำลองการส่งอีเมล")}
               value={v.simulation}
               onChange={(e) =>
@@ -364,44 +466,46 @@ function Editor({
         )}
         {area === "notifications/templates" && (
           <>
-            <TextField
-              select
-              label={t(
-                "Event · recipient · channel · language",
-                "เหตุการณ์ · กลุ่ม · ช่องทาง · ภาษา",
-              )}
-              value={index}
-              onChange={(e) => select(Number(e.target.value))}
+            <TemplateList
+              templates={data.templates}
+              values={v.templates}
+              selected={index}
+              select={select}
+            />
+            <Stack
+              id="template-fields"
+              spacing={2}
+              role="group"
+              aria-labelledby="template-selection"
             >
-              {data.templates.map((s, i) => (
-                <MenuItem key={i} value={i}>
-                  {s.event} · {s.audience} · {s.channel} · {s.locale}
-                </MenuItem>
-              ))}
-            </TextField>
-            <FormControlLabel
-              label={t("Enabled", "เปิดส่ง")}
-              control={
-                <Checkbox
-                  checked={temp.enabled}
-                  onChange={(e) =>
-                    updateTemplate({ enabled: e.target.checked })
-                  }
-                />
-              }
-            />
-            <TextField
-              label={t("Subject", "หัวข้อ")}
-              value={temp.heading}
-              onChange={(e) => updateTemplate({ heading: e.target.value })}
-            />
-            <TextField
-              label={t("Message", "ข้อความ")}
-              multiline
-              rows={6}
-              value={temp.body}
-              onChange={(e) => updateTemplate({ body: e.target.value })}
-            />
+              <FormControlLabel
+                label={t("Enabled", "เปิดส่ง")}
+                control={
+                  <Checkbox
+                    checked={temp.enabled}
+                    onChange={(e) =>
+                      updateTemplate({ enabled: e.target.checked })
+                    }
+                  />
+                }
+              />
+              <TextField
+                required
+                label={t("Subject", "หัวข้อ")}
+                value={temp.heading}
+                slotProps={{ htmlInput: { maxLength: 160 } }}
+                onChange={(e) => updateTemplate({ heading: e.target.value })}
+              />
+              <TextField
+                required
+                label={t("Message", "ข้อความ")}
+                multiline
+                rows={6}
+                value={temp.body}
+                slotProps={{ htmlInput: { maxLength: 3000 } }}
+                onChange={(e) => updateTemplate({ body: e.target.value })}
+              />
+            </Stack>
           </>
         )}
         <ConfigPreview
@@ -422,8 +526,10 @@ function Editor({
           </Alert>
         )}
         <TextField
+          required
           label={t("Reason for change", "เหตุผลที่แก้ไข")}
           value={reason}
+          slotProps={{ htmlInput: { minLength: 2, maxLength: 300 } }}
           onChange={(e) => {
             setReason(e.target.value);
             confirmPublish(false);

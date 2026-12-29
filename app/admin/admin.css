@@ -177,6 +177,145 @@
   gap: 10px;
   flex-wrap: wrap;
 }
+.tt-admin .table-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tt-table-wrap {
+  width: 100%;
+  min-width: 0;
+  container: admin-table / inline-size;
+  overflow: auto;
+  border: 1px solid #d9e6df;
+  border-radius: 12px;
+  background: white;
+}
+.tt-template-list {
+  max-height: min(380px, 50dvh);
+}
+.tt-table {
+  border-spacing: 0;
+  width: 100%;
+  text-align: start;
+  font-size: 14px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.tt-table > :is(thead, tbody) > tr > :is(th, td) {
+  text-align: start;
+  padding: 12px 14px;
+  vertical-align: middle;
+}
+.tt-table > thead > tr > th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #edf6f3;
+  color: #365d54;
+  font-size: 13px;
+}
+.tt-table > tbody > tr > :is(th, td) {
+  border-top: 1px solid #e0ebe6;
+}
+.tt-table > tbody > tr:hover {
+  background: #f7fbf9;
+}
+.tt-table > tbody > tr[aria-current="true"],
+.tt-table > tbody > tr.tt-detail {
+  background: #f1f8f5;
+}
+.tt-table > tbody > tr[aria-current="true"] {
+  box-shadow: inset 3px 0 #00695d;
+}
+.tt-table > tbody > tr > .tt-empty {
+  text-align: center;
+  color: #536d65;
+  padding: 24px;
+}
+.tt-table .tt-subline {
+  display: block;
+  margin-top: 3px;
+  font-weight: 400;
+}
+.tt-table .tt-select {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  text-align: start;
+  font: inherit;
+  color: #00685b;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.tt-table .tt-select strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tt-table .tt-status {
+  display: inline-block;
+  border-radius: 6px;
+  padding: 3px 8px;
+  color: #006454;
+  background: #def5ec;
+  font-size: 13px;
+  font-weight: 600;
+}
+.tt-table .tt-status[data-tone="warning"] {
+  color: #874315;
+  background: #fff1dc;
+}
+.tt-table .tt-status[data-tone="neutral"] {
+  color: #475d5a;
+  background: #ebefee;
+}
+@container admin-table (max-width: 700px) {
+  .tt-table,
+  .tt-table > tbody {
+    display: block;
+  }
+  .tt-table > thead {
+    position: absolute;
+    clip-path: inset(50%);
+    height: 1px;
+    width: 1px;
+    overflow: hidden;
+  }
+  .tt-table > tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
+    padding: 12px;
+    gap: 12px;
+  }
+  .tt-table > tbody > tr + tr {
+    border-top: 1px solid #d9e6df;
+  }
+  .tt-table > tbody > tr > :is(th, td) {
+    border: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  .tt-table > tbody > tr > :is(th, td)[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 12px;
+    color: #536d65;
+    font-weight: 500;
+    margin-bottom: 2px;
+  }
+  .tt-table > tbody > tr > th:has(.tt-select),
+  .tt-table > tbody > tr.tt-detail > td {
+    grid-column: 1 / -1;
+  }
+}
 .tt-admin details summary {
   cursor: pointer;
   font-weight: bold;
@@ -193,10 +332,6 @@
   display: grid;
   align-content: start;
   gap: 6px;
-}
-.tt-admin .booking-total {
-  font-size: 20px;
-  font-variant-numeric: tabular-nums;
 }
 @media (min-width: 1150px) {
   .tt-admin .booking-overview {

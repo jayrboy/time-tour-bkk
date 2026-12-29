@@ -5,16 +5,24 @@ import {
   Alert,
   Button,
   Checkbox,
-  Chip,
   CircularProgress,
   FormControlLabel,
   MenuItem,
+  Stack,
   Tab,
   Tabs,
   TextField,
 } from "@mui/material";
-import { CalendarDays, CarFront, Plus, RefreshCw } from "lucide-react";
-import { api, useAdmin, useResource, useSave } from "./client";
+import {
+  CalendarDays,
+  CarFront,
+  ChevronDown,
+  ChevronUp,
+  Plus,
+  RefreshCw,
+} from "lucide-react";
+import { AdminTable } from "./AdminTable";
+import { api, useAdmin, useResource, useSave, type Translate } from "./client";
 import { today } from "../trips";
 import { pickupDue, pickupPaymentPercent } from "../fares";
 import {
@@ -30,6 +38,7 @@ import {
   dayAfter,
   largeBagCounts,
   money,
+  travelDates,
   type Booking,
   type Quote,
 } from "../passenger/model";
@@ -126,6 +135,7 @@ function TimeSelect({ slot, tour }: { slot?: TourSlot; tour?: Tour }) {
     <TextField
       name="slot"
       select
+      required
       slotProps={{ select: { native: true } }}
       label={t("Departure", "รอบรถออก")}
       defaultValue={slot && slots.includes(slot) ? slot : slots[0]}
@@ -225,19 +235,34 @@ function PickupSelect({
   );
 }
 
+function bookingColumns(t: Translate) {
+  return {
+    ref: t("Booking ref", "เลขที่จอง"),
+    customer: t("Customer", "ลูกค้า"),
+    tour: t("Tour", "ทัวร์"),
+    pickup: t("Pickup date & time", "วันและเวลารับ"),
+    total: t("Total", "ยอดสุทธิ"),
+    status: t("Status", "สถานะ"),
+    actions: t("Actions", "จัดการ"),
+  };
+}
+
 function Reservation({
   row,
+  columns,
   tours,
   pickups,
   refresh,
 }: {
   row: Row;
+  columns: ReturnType<typeof bookingColumns>;
   tours: Tour[];
   pickups: Pickup[];
   refresh: Refresh;
 }) {
   const { t, lang, notify } = useAdmin();
   const { save, busy } = useSave(refresh, "trips");
+  const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"reschedule" | "cancel" | null>(null);
   const [pending, setPending] = useState(false);
   const [revision, setRevision] = useState<{ total: number } | null>(null);
@@ -277,46 +302,22 @@ function Reservation({
     row.changeRequested === "cancel"
       ? t("Cancellation requested", "ขอยกเลิก")
       : t("Change requested", "ขอเลื่อนวัน");
-  return (
-    <article className="panel">
+  const toggleLabel = open ? t("Hide", "ย่อ") : t("Details", "รายละเอียด");
+  const detailId = "booking-" + row.ref;
+  // Keep an active form mounted when its row is collapsed so edits and
+  // revised price confirmations stay paired with the original input values.
+  const details = (open || mode) && (
+    <Stack component="article" spacing={2}>
       <div className="booking-overview">
         <div>
-          <div className="row">
-            <b>{row.ref}</b>
-            <Chip
-              size="small"
-              color={confirmed ? "success" : "default"}
-              label={
-                confirmed
-                  ? t("Confirmed", "ยืนยันแล้ว")
-                  : t("Cancelled", "ยกเลิกแล้ว")
-              }
-            />
-            {row.changeRequested && (
-              <Chip size="small" color="warning" label={requested} />
-            )}
-            <small>
-              {row.channel} · {row.locale === "th-TH" ? "TH" : "EN"}
-            </small>
-          </div>
-          <h3>{row.tourName?.[lang] || tours[row.trip]?.name[lang]}</h3>
+          <b>{t("Pickup point", "จุดรับ")}</b>
           <p>
-            {calendarDate(row.date, lang)} · {row.meetTime} · {row.pickup[lang]}
-            {row.pickupAddress && " · " + row.pickupAddress}
+            {row.pickup[lang]}
+            {row.pickupAddress &&
+              row.pickupAddress !== row.pickup[lang] &&
+              " · " + row.pickupAddress}
           </p>
           {row.planName?.[lang] && <p>{row.planName[lang]}</p>}
-        </div>
-        <div>
-          <details>
-            <summary>{row.name || t("Contact details", "ข้อมูลติดต่อ")}</summary>
-            <p>
-              {row.email} {row.phone && " · " + row.phone}
-            </p>
-            <small>
-              {t("Subtotal", "ยอดก่อนลด")} {money(row.subtotal, lang)} ·{" "}
-              {t("Discount", "ส่วนลด")} {money(row.discountAmount, lang)}
-            </small>
-          </details>
           <p>
             {row.days && row.days > 1 && row.days + t(" days · ", " วัน · ")}
             {row.count} {t(row.count === 1 ? "traveller" : "travellers", "คน")}{" "}
@@ -328,8 +329,20 @@ function Reservation({
             </p>
           )}
         </div>
+        <div>
+          <b>{t("Contact details", "ข้อมูลติดต่อ")}</b>
+          <p>{row.email || "—"}</p>
+          {row.phone && <p>{row.phone}</p>}
+          <small>
+            {row.channel} · {row.locale === "th-TH" ? "TH" : "EN"}
+          </small>
+        </div>
         <div className="booking-payment">
-          <strong className="booking-total">{money(row.total, lang)}</strong>
+          <b>{t("Payment", "การชำระเงิน")}</b>
+          <small>
+            {t("Subtotal", "ยอดก่อนลด")} {money(row.subtotal, lang)} ·{" "}
+            {t("Discount", "ส่วนลด")} {money(row.discountAmount, lang)}
+          </small>
           {confirmed && <small>{t("Payment pending", "ยังไม่ได้ชำระเงิน")}</small>}
           {confirmed && row.pickupPaymentPercent !== undefined && (
             <p>
@@ -339,10 +352,9 @@ function Reservation({
           )}
         </div>
       </div>
-      {row.changeRequested && (
+      {row.changeRequested && row.changeReason && (
         <div className="preview">
-          {requested}
-          {row.changeReason && " · " + row.changeReason}
+          {t("Request reason", "เหตุผลที่ขอเปลี่ยนแปลง")} · {row.changeReason}
         </div>
       )}
       {row.cancellationReason && (
@@ -451,7 +463,69 @@ function Reservation({
           </div>
         </form>
       )}
-    </article>
+    </Stack>
+  );
+  return (
+    <>
+      <tr>
+        <th scope="row" data-label={columns.ref}>
+          {row.ref}
+        </th>
+        <td data-label={columns.customer}>{row.name || "—"}</td>
+        <td data-label={columns.tour}>
+          {row.tourName?.[lang] || tours[row.trip]?.name[lang]}
+        </td>
+        <td data-label={columns.pickup}>
+          <time dateTime={row.date}>
+            {travelDates(row.date, row.days ?? 1, lang)}
+          </time>
+          <small className="tt-subline">{row.meetTime}</small>
+        </td>
+        <td data-label={columns.total}>
+          <strong>{money(row.total, lang)}</strong>
+        </td>
+        <td data-label={columns.status}>
+          <div className="pills">
+            <span
+              className="tt-status"
+              data-tone={confirmed ? undefined : "neutral"}
+            >
+              {confirmed
+                ? t("Confirmed", "ยืนยันแล้ว")
+                : t("Cancelled", "ยกเลิกแล้ว")}
+            </span>
+            {row.changeRequested && (
+              <span className="tt-status" data-tone="warning">
+                {requested}
+              </span>
+            )}
+          </div>
+        </td>
+        <td data-label={columns.actions}>
+          <Button
+            size="small"
+            aria-expanded={open}
+            aria-controls={details ? detailId : undefined}
+            aria-label={toggleLabel + " · " + row.ref}
+            startIcon={
+              open ? <ChevronUp size={16} /> : <ChevronDown size={16} />
+            }
+            onClick={() => setOpen(!open)}
+          >
+            {toggleLabel}
+          </Button>
+        </td>
+      </tr>
+      {details && (
+        <tr
+          className="tt-detail"
+          id={detailId}
+          style={open ? undefined : { display: "none" }}
+        >
+          <td colSpan={Object.keys(columns).length}>{details}</td>
+        </tr>
+      )}
+    </>
   );
 }
 
@@ -715,6 +789,7 @@ function ManualBooking({
             <TextField
               select
               name="locale"
+              required
               label={t("Passenger language", "ภาษาผู้โดยสาร")}
               defaultValue={0}
             >
@@ -761,6 +836,14 @@ function Fleet({ data, refresh }: { data: Resources; refresh: Refresh }) {
   const assignments = data.rows.filter(
     (r) => r.status === "CONFIRMED" && r.date >= today(),
   );
+  const upcoming = t("Upcoming bookings", "รายการจองล่วงหน้า");
+  const closed = t("Closed departures", "รอบปิดรับจอง");
+  const booking = t("Booking ref", "เลขที่จอง");
+  const tour = t("Tour", "ทัวร์");
+  const date = t("Date", "วันที่");
+  const time = t("Time", "เวลา");
+  const kind = t("Activity", "ประเภทงาน");
+  const actions = t("Actions", "จัดการ");
   return (
     <>
       <section className="panel">
@@ -774,29 +857,60 @@ function Fleet({ data, refresh }: { data: Resources; refresh: Refresh }) {
         {assignments.length > 0 && (
           <details>
             <summary>
-              {t("Upcoming bookings", "รายการจองล่วงหน้า")} ({assignments.length})
+              {upcoming} ({assignments.length})
             </summary>
-            {assignments.map((row) => (
-              <p key={row.ref}>
-                {calendarDate(row.date, lang)} · {row.meetTime} –{" "}
-                {row.returnTime} · {row.ref}
-              </p>
-            ))}
+            <AdminTable title={upcoming} columns={[booking, tour, date, time]}>
+              {assignments.map((row) => (
+                <tr key={row.ref}>
+                  <th scope="row" data-label={booking}>
+                    {row.ref}
+                  </th>
+                  <td data-label={tour}>
+                    {row.tourName?.[lang] || tours[row.trip]?.name[lang]}
+                  </td>
+                  <td data-label={date}>
+                    {travelDates(row.date, row.days ?? 1, lang)}
+                  </td>
+                  <td data-label={time}>
+                    {row.meetTime} – {row.returnTime}
+                  </td>
+                </tr>
+              ))}
+            </AdminTable>
           </details>
         )}
-        {blocks.map((block) => (
-          <div className="row" key={block.id}>
-            <b>{task(block.kind)}</b>{" "}
-            {block.trip !== undefined && tours[block.trip]?.name[lang]} ·{" "}
-            {calendarDate(block.date, lang)} · {block.start} – {block.end}
-            <Button
-              disabled={busy}
-              onClick={() => save("unblock", { id: block.id })}
-            >
-              {t("Release car", "คืนรถเข้าตาราง")}
-            </Button>
-          </div>
-        ))}
+        {blocks.length > 0 && (
+          <AdminTable
+            title={t("Car reservations", "ช่วงเวลาที่จัดรถไว้")}
+            columns={[kind, date, time, actions]}
+          >
+            {blocks.map((block) => (
+              <tr key={block.id}>
+                <th scope="row" data-label={kind}>
+                  {task(block.kind)}
+                  {block.trip !== undefined && (
+                    <small className="tt-subline">
+                      {tours[block.trip]?.name[lang]}
+                    </small>
+                  )}
+                </th>
+                <td data-label={date}>{calendarDate(block.date, lang)}</td>
+                <td data-label={time}>
+                  {block.start} – {block.end}
+                </td>
+                <td data-label={actions}>
+                  <Button
+                    size="small"
+                    disabled={busy}
+                    onClick={() => save("unblock", { id: block.id })}
+                  >
+                    {t("Release car", "คืนรถเข้าตาราง")}
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </AdminTable>
+        )}
         <form
           onSubmit={(e) => {
             const { date, start, end } = fields(e);
@@ -834,33 +948,44 @@ function Fleet({ data, refresh }: { data: Resources; refresh: Refresh }) {
         </form>
       </section>
       <section className="panel">
-        <h2>{t("Closed departures", "รอบปิดรับจอง")}</h2>
+        <h2>{closed}</h2>
         <p>
           {t(
             "Closing a departure affects only that tour and time. Existing bookings must be moved or cancelled first.",
             "ปิดเฉพาะทัวร์และรอบที่เลือก ต้องเลื่อนหรือยกเลิกการจองเดิมก่อน",
           )}
         </p>
-        {closures.map((item) => (
-          <div className="row" key={item.id}>
-            <b>{tours[item.trip]?.name[lang]}</b>{" "}
-            {calendarDate(item.date, lang)} ·{" "}
-            {tourTimes(item.slot, tours[item.trip]).departureTime}
-            <Button
-              disabled={busy}
-              onClick={() =>
-                save("departure", {
-                  date: item.date,
-                  slot: item.slot,
-                  trip: item.trip,
-                  closed: false,
-                })
-              }
-            >
-              {t("Reopen", "เปิดรับจอง")}
-            </Button>
-          </div>
-        ))}
+        {closures.length > 0 && (
+          <AdminTable title={closed} columns={[tour, date, time, actions]}>
+            {closures.map((item) => (
+              <tr key={item.id}>
+                <th scope="row" data-label={tour}>
+                  {tours[item.trip]?.name[lang]}
+                </th>
+                <td data-label={date}>{calendarDate(item.date, lang)}</td>
+                <td data-label={time}>
+                  {tourTimes(item.slot, tours[item.trip]).departureTime}
+                </td>
+                <td data-label={actions}>
+                  <Button
+                    size="small"
+                    disabled={busy}
+                    onClick={() =>
+                      save("departure", {
+                        date: item.date,
+                        slot: item.slot,
+                        trip: item.trip,
+                        closed: false,
+                      })
+                    }
+                  >
+                    {t("Reopen", "เปิดรับจอง")}
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </AdminTable>
+        )}
         <form
           onSubmit={(e) => {
             const { date, trip, slot } = fields(e);
@@ -902,6 +1027,7 @@ export default function Operations() {
         .includes(search.trim().toLowerCase()),
   );
   const awaiting = rows.filter((row) => row.changeRequested).length;
+  const columns = bookingColumns(t);
   return (
     <>
       <Tabs
@@ -977,18 +1103,26 @@ export default function Operations() {
               </TextField>
             </div>
           </div>
-          {!visible.length && (
-            <p>{t("No matching bookings.", "ไม่พบรายการจอง")}</p>
-          )}
-          {visible.map((row) => (
-            <Reservation
-              key={row.ref + row.scheduleVersion}
-              row={row}
-              tours={tours}
-              pickups={pickups}
-              refresh={refresh}
-            />
-          ))}
+          <AdminTable
+            title={t("Bookings", "รายการจอง")}
+            columns={Object.values(columns)}
+            empty={
+              visible.length
+                ? undefined
+                : t("No matching bookings.", "ไม่พบรายการจอง")
+            }
+          >
+            {visible.map((row) => (
+              <Reservation
+                key={row.ref + row.scheduleVersion}
+                row={row}
+                columns={columns}
+                tours={tours}
+                pickups={pickups}
+                refresh={refresh}
+              />
+            ))}
+          </AdminTable>
         </>
       )}
       {tab === "new" && (

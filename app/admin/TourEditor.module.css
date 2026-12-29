@@ -29,60 +29,11 @@
   justify-content: space-between;
 }
 .list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 5px;
-  max-height: 336px;
-  overflow-y: auto;
-  padding: 2px;
-}
-.list button {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  border: 1px solid #dae7e1;
-  border-radius: 12px;
-  padding: 10px 14px 10px 10px;
-  color: inherit;
-  text-align: start;
-  font: inherit;
-  cursor: pointer;
-  background: white;
-}
-.list button:hover {
-  background: #f5faf8;
-}
-.list button:focus-visible {
-  outline: 2px solid #a84625;
-}
-.list button[aria-pressed="true"] {
-  border-color: #00685b;
-  box-shadow: inset 0 0 0 1px #00685b;
-  background: #f0f8f5;
-}
-.list strong,
-.list small {
-  display: block;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
+  max-height: min(380px, 50dvh);
 }
 .editor img {
   object-fit: cover;
   border-radius: 8px;
-}
-.open,
-.closed {
-  font-size: 13px;
-  border-radius: 6px;
-  padding: 3px 9px;
-  background: #dbf0e8;
-  color: #005849;
-}
-.closed {
-  color: #75400f;
-  background: #fff1dc;
 }
 .fields,
 .gallery {
@@ -135,11 +86,6 @@
 @media (max-width: 625px), (min-width: 801px) and (max-width: 940px) {
   .fields {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .list button {
-    gap: 8px;
-    padding: 8px;
-    font-size: 14px;
   }
   .list img {
     width: 44px;

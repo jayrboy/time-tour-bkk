@@ -104,6 +104,7 @@ function ConnectionEditor({ close }: { close: () => void }) {
           {!paste && (
             <>
               <TextField
+                required
                 label={t("Cluster host", "โฮสต์คลัสเตอร์")}
                 placeholder="cluster0.example.mongodb.net"
                 autoComplete="off"
@@ -122,6 +123,7 @@ function ConnectionEditor({ close }: { close: () => void }) {
                 )}
               />
               <TextField
+                required
                 label={t("Username", "ชื่อผู้ใช้ฐานข้อมูล")}
                 autoComplete="off"
                 value={input.username}
@@ -138,6 +140,7 @@ function ConnectionEditor({ close }: { close: () => void }) {
           )}
           <TextField
             key={paste ? "uri" : "password"}
+            required
             type={visible ? "text" : "password"}
             autoComplete="new-password"
             label={paste ? "MongoDB URI" : t("Password", "รหัสผ่านฐานข้อมูล")}

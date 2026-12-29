@@ -12,6 +12,7 @@ import { ArrowDown, ArrowUp, Eye, MapPin, Plus, Trash2 } from "lucide-react";
 import type { Values } from "../server/settings";
 import type { MasterItem, Pickup } from "../master-data";
 import { mapURL, money } from "../passenger/model";
+import { AdminTable } from "./AdminTable";
 import { useAdmin } from "./client";
 import MasterExcel from "./MasterExcel";
 import type { MasterGroup } from "./master-excel";
@@ -70,6 +71,14 @@ export default function MasterData({ values, saved, edit, busy }: Props) {
     select(option.id);
   }
   const title = province ? t("Province", "จังหวัด") : t("Pickup point", "จุดรับ");
+  const listTitle = province
+    ? t("Provinces", "จังหวัด")
+    : t("Pickup points", "จุดรับ");
+  const columns = [
+    title,
+    province ? t("Open tours", "ทัวร์ที่เปิดขาย") : t("Pickup fee", "ค่ารับ"),
+    t("Status", "สถานะ"),
+  ];
   const preview = t("Live preview", "ตัวอย่างแบบสด");
   return (
     <fieldset className={styles.editor} disabled={busy}>
@@ -111,29 +120,48 @@ export default function MasterData({ values, saved, edit, busy }: Props) {
           </Button>
         </div>
       </div>
-      <div className={styles.layout}>
-        <div className={styles.list}>
-          {entries.map((row, i) => (
-            <button
-              type="button"
-              key={row.id}
-              onClick={() => select(row.id)}
-              aria-pressed={item.id === row.id}
-            >
-              <small>{i + 1}</small>
-              <span>
-                <b>{row.name[lang].trim() || unnamed}</b>
-                <small>{row.name[1 - lang].trim() || "—"}</small>
+      <AdminTable title={listTitle} columns={columns} className={styles.list}>
+        {entries.map((row, i) => (
+          <tr key={row.id} aria-current={item.id === row.id}>
+            <th scope="row" data-label={columns[0]}>
+              <button
+                type="button"
+                className="tt-select"
+                onClick={() => select(row.id)}
+                aria-pressed={item.id === row.id}
+                aria-controls="master-fields"
+              >
+                <small>{i + 1}</small>
+                <span>
+                  <strong>{row.name[lang].trim() || unnamed}</strong>
+                  <small className="tt-subline">
+                    {row.name[1 - lang].trim() || "—"}
+                  </small>
+                </span>
+              </button>
+            </th>
+            <td data-label={columns[1]}>
+              {isPickup(row)
+                ? row.extra
+                  ? amount
+                  : t("Free", "ฟรี")
+                : values.tours.filter(
+                    (tour) => tour.active && tour.provinceId === row.id,
+                  ).length}
+            </td>
+            <td data-label={columns[2]}>
+              <span
+                className="tt-status"
+                data-tone={row.active ? undefined : "warning"}
+              >
+                {row.active ? t("Enabled", "เปิดใช้") : t("Disabled", "ปิดใช้")}
               </span>
-              {!row.active ? (
-                <small className={styles.off}>{t("Off", "ปิด")}</small>
-              ) : isPickup(row) && row.extra ? (
-                <small>+{amount}</small>
-              ) : null}
-            </button>
-          ))}
-        </div>
-        <div className={styles.fields}>
+            </td>
+          </tr>
+        ))}
+      </AdminTable>
+      <div className={styles.layout}>
+        <div className={styles.fields} id="master-fields">
           <div className={styles.bar}>
             <strong>
               {title} · {index + 1}
@@ -159,6 +187,7 @@ export default function MasterData({ values, saved, edit, busy }: Props) {
             <TextField
               size="small"
               key={i}
+              required
               label={title + (i ? " · TH" : " · EN")}
               value={name}
               slotProps={{ htmlInput: { maxLength: 160 } }}
@@ -189,6 +218,7 @@ export default function MasterData({ values, saved, edit, busy }: Props) {
                         key={i}
                         size="small"
                         type="number"
+                        required
                         label={
                           i ? t("Longitude", "ลองจิจูด") : t("Latitude", "ละติจูด")
                         }
@@ -294,45 +324,45 @@ export default function MasterData({ values, saved, edit, busy }: Props) {
             </Button>
           )}
         </div>
+        <section className={styles.preview} aria-label={preview}>
+          <strong>
+            <Eye size={17} />
+            {preview}
+          </strong>
+          <div className={styles.coords}>
+            {[0, 1].map((i) => (
+              <label key={i}>
+                <small>{i ? "ไทย" : "English"}</small>
+                <select
+                  lang={i ? "th" : "en"}
+                  value={item.active ? item.id : (visible[0]?.id ?? "")}
+                  onChange={(e) => select(e.target.value)}
+                >
+                  {visible.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {(row.name[i].trim() || unnamed) +
+                        (isPickup(row) && row.extra
+                          ? " +" + money(values.extraFare, i)
+                          : "")}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+          <small>
+            {province
+              ? t(
+                  "Active provinces are available when editing tours.",
+                  "เมื่อแก้ไขทัวร์จะเลือกได้เฉพาะจังหวัดที่เปิดใช้",
+                )
+              : t(
+                  "Travellers select a pickup point when booking.",
+                  "ผู้โดยสารเลือกจุดรับได้ขณะจอง",
+                )}
+          </small>
+        </section>
       </div>
-      <section className={styles.preview} aria-label={preview}>
-        <strong>
-          <Eye size={17} />
-          {preview}
-        </strong>
-        <div className={styles.coords}>
-          {[0, 1].map((i) => (
-            <label key={i}>
-              <small>{i ? "ไทย" : "English"}</small>
-              <select
-                lang={i ? "th" : "en"}
-                value={item.active ? item.id : (visible[0]?.id ?? "")}
-                onChange={(e) => select(e.target.value)}
-              >
-                {visible.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {(row.name[i].trim() || unnamed) +
-                      (isPickup(row) && row.extra
-                        ? " +" + money(values.extraFare, i)
-                        : "")}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </div>
-        <small>
-          {province
-            ? t(
-                "Active provinces are available when editing tours.",
-                "เมื่อแก้ไขทัวร์จะเลือกได้เฉพาะจังหวัดที่เปิดใช้",
-              )
-            : t(
-                "Travellers select a pickup point when booking.",
-                "ผู้โดยสารเลือกจุดรับได้ขณะจอง",
-              )}
-        </small>
-      </section>
     </fieldset>
   );
 }

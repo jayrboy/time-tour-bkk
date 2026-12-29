@@ -24,6 +24,8 @@
     "test:customers": "node tests/admin-customers-browser.mjs",
     "test:inbox": "node tests/admin-chat-browser.mjs",
     "test:audit": "node tests/audit-browser.mjs",
+    "test:logs": "node tests/log-maintenance-browser.mjs",
+    "test:tables": "node tests/admin-tables-browser.mjs",
     "test:previews": "node tests/config-preview-browser.mjs && node tests/news-preview-browser.mjs",
     "dev": "next dev",
     "build": "next build",

@@ -65,6 +65,7 @@ try {
       "--test",
       "tests/booking.test.mjs",
       "tests/catalog.test.mjs",
+      "tests/log-maintenance.test.mjs",
       "tests/reviews.test.mjs",
     ],
     {

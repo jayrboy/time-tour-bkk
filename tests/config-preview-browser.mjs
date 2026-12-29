@@ -122,11 +122,22 @@ try {
   await panel.getByLabel("Contact phone 1").fill("092-257-8652");
   assert.match(await preview.innerText(), /092-257-8652/);
   await open("notifications/templates");
+  const templates = panel.getByRole("table", { name: "Message templates" });
   await panel
-    .getByLabel("Message", { exact: true })
+    .getByRole("searchbox", { name: "Search templates" })
+    .fill("TRIP_DAY");
+  const choices = templates.getByRole("button");
+  assert.equal(await choices.count(), 4);
+  await choices.nth(1).click();
+  assert.equal(await choices.nth(1).getAttribute("aria-pressed"), "true");
+  await choices.first().click();
+  await panel
+    .getByRole("textbox", { name: "Message", exact: true })
     .fill("Ticket {{bookingRef}}");
   assert.match(await preview.innerText(), /Ticket TTB-DEMO-001/);
-  await panel.getByLabel("Message", { exact: true }).fill("{{unknown}}");
+  await panel
+    .getByRole("textbox", { name: "Message", exact: true })
+    .fill("{{unknown}}");
   await preview.getByRole("alert").waitFor();
   await open("notifications/rules");
   await panel.getByLabel(/Minutes before meeting/).fill("1440");

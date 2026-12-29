@@ -330,6 +330,7 @@ try {
   // History is all-time, even when the report was restricted to November.
   await history.click();
   const dialog = page.getByRole("dialog");
+  await dialog.getByRole("table", { name: "Booking history" }).waitFor();
   await dialog.getByText(visits[0].ref).waitFor();
   assert.deepEqual(calls.at(-1), { action: "customerHistory", email, page: 1 });
   assert.match(await dialog.innerText(), /Garden route/);

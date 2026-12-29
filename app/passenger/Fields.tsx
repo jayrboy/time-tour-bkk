@@ -45,6 +45,21 @@ type PickProps = {
   update: (change: Partial<Choice>) => void;
 };
 
+export function FieldLabel({
+  children,
+  required,
+}: {
+  children: string;
+  required: boolean;
+}) {
+  return (
+    <span>
+      {children}
+      {required && <span aria-hidden="true">&nbsp;*</span>}
+    </span>
+  );
+}
+
 export function TravelDate({
   lang,
   choice,
@@ -68,7 +83,9 @@ export function TravelDate({
         type="button"
         className={"tt-field tt-date" + (compact ? " tt-box" : "")}
         aria-label={
-          label + (choice.date ? " · " + calendarDate(choice.date, lang) : "")
+          label +
+          (choice.date ? " · " + calendarDate(choice.date, lang) : "") +
+          (compact ? t(" (required)", " (จำเป็นต้องระบุ)") : "")
         }
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -78,7 +95,7 @@ export function TravelDate({
         }}
       >
         <CalendarDays size={21} />
-        <span>{label}</span>
+        <FieldLabel required={compact}>{label}</FieldLabel>
         <b>
           {choice.date
             ? calendarDate(choice.date, lang)
@@ -196,7 +213,7 @@ export function People({
           });
         return (
           <div key={label} className="tt-counter">
-            <span>{label}</span>
+            <FieldLabel required={compact && !child}>{label}</FieldLabel>
             <div>
               <IconButton
                 size="small"

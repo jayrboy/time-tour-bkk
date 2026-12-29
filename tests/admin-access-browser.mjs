@@ -328,6 +328,15 @@ try {
       enabled: true,
     };
     await show(panel, th ? "เพิ่มบัญชี" : "Add account");
+    const isRequired = (input) => input.evaluate((el) => el.required);
+    for (const input of [
+      role,
+      field("id"),
+      field("password"),
+      field("confirmPassword"),
+    ])
+      assert.ok(await isRequired(input));
+    assert.equal(await isRequired(field("displayName")), false);
     await field("id").fill(newUser.id);
     await field("displayName").fill(newUser.displayName);
     await role.selectOption(newUser.role);
@@ -365,6 +374,12 @@ try {
     assert.equal(await enabled.isChecked(), th);
     assert.equal(await field("password").inputValue(), "");
     assert.equal(await field("confirmPassword").inputValue(), "");
+    assert.equal(await isRequired(field("id")), false);
+    assert.equal(await isRequired(field("password")), false);
+    await field("confirmPassword").fill(password);
+    assert.ok(await isRequired(field("password")));
+    await field("confirmPassword").fill("");
+    assert.equal(await isRequired(field("password")), false);
     const update = {
       id: "staff2",
       displayName: th ? "ทีมจอง" : "Reservations",

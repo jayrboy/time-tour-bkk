@@ -5,6 +5,8 @@ import { Alert, Button, LinearProgress } from "@mui/material";
 import { Database, Network, RefreshCw } from "lucide-react";
 import { useAdmin, useResource } from "./client";
 import DatabaseConnection from "./DatabaseConnection";
+import { LogMaintenance } from "./LogMaintenance";
+import { AdminTable } from "./AdminTable";
 import styles from "./ConfigPreview.module.css";
 
 type Storage = {
@@ -147,6 +149,12 @@ function Usage({ data }: { data: Storage }) {
 
 function Pool({ data }: { data: Storage }) {
   const { t } = useAdmin();
+  const title = t("Connection pool", "การจัดสรรการเชื่อมต่อ");
+  const columns = [
+    t("Parameter", "พารามิเตอร์"),
+    t("Description", "คำอธิบาย"),
+    t("Configured value", "ค่าที่ตั้งไว้"),
+  ];
   const rows = [
     [
       "minPoolSize",
@@ -178,7 +186,7 @@ function Pool({ data }: { data: Storage }) {
     <section className="panel">
       <h3 className={styles.label}>
         <Network size={19} />
-        {t("Connection pool", "การจัดสรรการเชื่อมต่อ")}
+        {title}
       </h3>
       <small>
         {t(
@@ -186,18 +194,19 @@ function Pool({ data }: { data: Storage }) {
           "แอปแต่ละอินสแตนซ์มีพูลแยกตามเซิร์ฟเวอร์ MongoDB ตารางนี้แสดงค่าที่กำหนดไว้ ดูจำนวนการเชื่อมต่อที่ใช้งานจริงใน MongoDB",
         )}
       </small>
-      <div className={styles.content}>
+      <AdminTable title={title} columns={columns}>
         {rows.map(([key, label, value]) => (
-          <div key={key} className={styles.line}>
-            <div>
-              {label}
-              <br />
-              <small>{key}</small>
-            </div>
-            <b>{value}</b>
-          </div>
+          <tr key={key}>
+            <th scope="row" data-label={columns[0]}>
+              {key}
+            </th>
+            <td data-label={columns[1]}>{label}</td>
+            <td data-label={columns[2]}>
+              <b>{value}</b>
+            </td>
+          </tr>
         ))}
-      </div>
+      </AdminTable>
     </section>
   );
 }
@@ -223,6 +232,7 @@ export default function DatabaseStatus() {
             {data?.database || "MongoDB"}
           </h3>
           <div className="actions">
+            <LogMaintenance onCleared={reload} />
             <DatabaseConnection />
             <Button
               variant="outlined"

@@ -264,6 +264,7 @@ export default function StaffChat({ lang }: { lang: number }) {
                   <div className={styles.transfer}>
                     <TextField
                       select
+                      required
                       label={t("Destination team", "ทีมปลายทาง")}
                       value={target}
                       onChange={(e) => setTarget(e.target.value as Team)}
@@ -271,6 +272,7 @@ export default function StaffChat({ lang }: { lang: number }) {
                       {teams}
                     </TextField>
                     <TextField
+                      required
                       value={reason}
                       slotProps={{ htmlInput: { maxLength: 240 } }}
                       label={t("Transfer reason", "เหตุผลส่งต่อ")}

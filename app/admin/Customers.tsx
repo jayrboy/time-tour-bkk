@@ -31,6 +31,7 @@ import {
 import { money, travelDates } from "../passenger/model";
 import { localTime } from "../platform";
 import { api, useAdmin, useReport } from "./client";
+import { AdminTable } from "./AdminTable";
 import { fileAudit } from "./file-audit";
 import styles from "./Customers.module.css";
 
@@ -243,21 +244,28 @@ function BookingHistory({
     "customerHistory",
     query,
   );
+  const title = t("Booking history", "ประวัติการจอง");
+  const columns = [
+    t("Booking", "เลขจอง"),
+    t("Trip", "ทริป"),
+    t("Travel", "เดินทาง"),
+    t("Passengers", "ผู้โดยสาร"),
+    t("Total", "ยอดสุทธิ"),
+    t("Booked", "จองเมื่อ"),
+  ];
   return (
     <Dialog
       open
       onClose={close}
       fullWidth
-      maxWidth="sm"
+      maxWidth="md"
       aria-labelledby="booking-history"
       slotProps={{
         paper: { sx: { m: 1.5, width: "calc(100% - 24px)", borderRadius: 3 } },
       }}
     >
       <div className={styles.line}>
-        <DialogTitle id="booking-history">
-          {t("Booking history", "ประวัติการจอง")}
-        </DialogTitle>
+        <DialogTitle id="booking-history">{title}</DialogTitle>
         <IconButton
           aria-label={t("Close", "ปิด")}
           onClick={close}
@@ -287,39 +295,49 @@ function BookingHistory({
         ) : !data.items.length ? (
           <p>{t("No bookings found", "ไม่พบรายการจอง")}</p>
         ) : (
-          <ol>
+          <AdminTable title={title} columns={columns}>
             {data.items.map((item) => (
-              <li key={item.ref}>
-                <div className={styles.line}>
-                  <b>{item.ref}</b>
-                  <span className={styles.badge} data-status={item.status}>
+              <tr key={item.ref}>
+                <th scope="row" data-label={columns[0]}>
+                  <div>{item.ref}</div>
+                  <span
+                    className="tt-status"
+                    data-tone={
+                      item.status === "CONFIRMED" ? "success" : "neutral"
+                    }
+                  >
                     {item.status === "CONFIRMED"
                       ? t("Confirmed", "ยืนยันแล้ว")
                       : t("Cancelled", "ยกเลิกแล้ว")}
                   </span>
-                </div>
-                <strong>{item.tourName[lang]}</strong>
-                {item.planName && <p>{item.planName[lang]}</p>}
-                <p>
-                  {t("Travel", "เดินทาง")} ·{" "}
+                </th>
+                <td data-label={columns[1]}>
+                  <strong>{item.tourName[lang]}</strong>
+                  {item.planName && <p>{item.planName[lang]}</p>}
+                </td>
+                <td data-label={columns[2]}>
                   {travelDates(item.date, item.days, lang)}
-                </p>
-                <div className={styles.line}>
-                  <span>
-                    {t("Passengers", "ผู้โดยสาร")} {item.count} ·{" "}
+                </td>
+                <td data-label={columns[3]}>
+                  {item.count}{" "}
+                  <span className="tt-subline">
                     {t("Children", "เด็ก")} {item.children}
                   </span>
+                </td>
+                <td data-label={columns[4]}>
                   <strong>{money(item.total, lang)}</strong>
-                </div>
-                <small>
-                  {t("Booked", "จองเมื่อ")} {localTime(item.createdAt, lang)} ·{" "}
-                  {item.channel === "WEB"
-                    ? t("Website", "เว็บไซต์")
-                    : t("Admin", "เจ้าหน้าที่")}
-                </small>
-              </li>
+                </td>
+                <td data-label={columns[5]}>
+                  {localTime(item.createdAt, lang)}
+                  <span className="tt-subline">
+                    {item.channel === "WEB"
+                      ? t("Website", "เว็บไซต์")
+                      : t("Admin", "เจ้าหน้าที่")}
+                  </span>
+                </td>
+              </tr>
             ))}
-          </ol>
+          </AdminTable>
         )}
       </DialogContent>
       {data && (

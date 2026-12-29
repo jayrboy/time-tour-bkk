@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { outcomes, type AuditPage, type Outcome } from "../audit";
 import { useReport, useAdmin } from "./client";
+import { LogMaintenance } from "./LogMaintenance";
 import styles from "./AuditLog.module.css";
 
 type Filters = {
@@ -36,6 +37,8 @@ const statuses: Record<Outcome, string[]> = {
 const actions: Record<string, string[]> = {
   login: ["Sign in", "เข้าสู่ระบบ"],
   logout: ["Sign out", "ออกจากระบบ"],
+  logBackup: ["Prepare log backup", "สร้างไฟล์สำรองประวัติ"],
+  logClear: ["Clear backed-up logs", "ล้างประวัติที่สำรองแล้ว"],
   customers: ["View customer list", "ดูรายชื่อลูกค้า"],
   customerHistory: ["View booking history", "ดูประวัติการจอง"],
   "customers.xlsx": ["Export customers to Excel", "ส่งออกรายชื่อลูกค้าเป็น Excel"],
@@ -195,7 +198,13 @@ export default function AuditLog() {
         </div>
       </form>
       <section className="panel" aria-busy={loading}>
-        <h2>{t("Activity log", "บันทึกกิจกรรม")}</h2>
+        <div className={styles.bar}>
+          <h2>{t("Activity log", "บันทึกกิจกรรม")}</h2>
+          <LogMaintenance
+            kind="audit"
+            onCleared={() => request({ ...query, page: 1 })}
+          />
+        </div>
         <small>
           {t(
             "Select a request ID to see related events across all dates and statuses. Browser events report actions in the app and cannot verify that a file was saved.",

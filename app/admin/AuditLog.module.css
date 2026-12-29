@@ -6,7 +6,7 @@
 .log h2 {
   font-size: 19px;
 }
-.log h2 + small {
+.bar + small {
   margin-top: -10px;
 }
 .filters {

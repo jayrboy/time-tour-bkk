@@ -11,6 +11,11 @@ import {
 import { db } from "../../server/db";
 import { emailStatus } from "../../server/email";
 import { storageStatus } from "../../server/storage";
+import {
+  backupLogs,
+  clearLogs,
+  previewLogs,
+} from "../../server/log-maintenance";
 import { customers, customerHistory } from "../../server/customers";
 import {
   auditAction,
@@ -146,11 +151,27 @@ export async function POST(req: NextRequest) {
         "sign",
         "announce",
         "withdraw",
+        "logBackup",
+        "logClear",
       ].includes(action)
     )
       tracked = { actor: user.id, action };
     let target: string;
     switch (action) {
+      case "logPreview":
+      case "logBackup":
+      case "logClear": {
+        if (!(await rateLimit("log-maintenance:" + user.id, 60, 60)))
+          throw Error("LIMIT");
+        if (action === "logPreview") return json(await previewLogs(body));
+        const cookie = req.cookies.get("ttbStaff")?.value;
+        if (!cookie) return denied();
+        return json(
+          action === "logBackup"
+            ? await backupLogs(user.id, cookie, body)
+            : await clearLogs(user.id, cookie, body),
+        );
+      }
       case "audit":
         return json(await auditPage(body));
       case "auditFile":

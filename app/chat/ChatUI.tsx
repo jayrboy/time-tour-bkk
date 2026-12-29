@@ -196,6 +196,7 @@ export function Composer({
       <TextField
         size="small"
         hiddenLabel
+        required
         fullWidth
         multiline
         maxRows={3}

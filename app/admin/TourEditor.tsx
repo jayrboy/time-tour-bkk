@@ -30,6 +30,7 @@ import {
   tourSlots,
   tourTimes,
 } from "../tour-catalog";
+import { AdminTable } from "./AdminTable";
 import { useAdmin } from "./client";
 import styles from "./TourEditor.module.css";
 
@@ -57,11 +58,13 @@ function Pair({
   value,
   change,
   long = false,
+  optional = false,
 }: {
   label: string;
   value: string[];
   change: (pair: string[]) => void;
   long?: boolean;
+  optional?: boolean;
 }) {
   return (
     <div className={styles.fields}>
@@ -69,6 +72,7 @@ function Pair({
         <TextField
           key={i}
           size="small"
+          required={!optional}
           label={label + (i ? " · TH" : " · EN")}
           multiline={long}
           minRows={long ? 3 : undefined}
@@ -304,6 +308,7 @@ function Stops({
                   key={k}
                   size="small"
                   type="number"
+                  required
                   label={
                     (k ? t("Longitude", "ลองจิจูด") : t("Latitude", "ละติจูด")) +
                     " · " +
@@ -536,6 +541,16 @@ export default function TourEditor({
     t("New tour", "ทัวร์ใหม่");
   const other = tours.find((item) => item.archived !== route.archived);
   const canDiscard = selected === tours.length - 1 && selected >= savedCount;
+  const listTitle = route.archived
+    ? t("Archive", "คลังทัวร์")
+    : t("Tour list", "รายการทัวร์");
+  const columns = [
+    t("Tour", "ทัวร์"),
+    t("Province", "จังหวัด"),
+    t("Base fare", "ราคาก่อนลด"),
+    t("Duration", "ระยะเวลา"),
+    t("Status", "สถานะ"),
+  ];
   return (
     <fieldset
       className={styles.editor}
@@ -544,10 +559,7 @@ export default function TourEditor({
     >
       <div className={styles.bar}>
         <h3>
-          {route.archived
-            ? t("Archive", "คลังทัวร์")
-            : t("Tour list", "รายการทัวร์")}{" "}
-          · {ordered.length}
+          {listTitle} · {ordered.length}
         </h3>
         <div className="actions">
           {other && (
@@ -568,41 +580,65 @@ export default function TourEditor({
           </Button>
         </div>
       </div>
-      <div className={styles.list}>
+      <AdminTable title={listTitle} columns={columns} className={styles.list}>
         {ordered.map((item) => {
           const base = item.baseFare ?? values.baseFare;
+          const location = provinces?.find((p) => p.id === item.provinceId);
           return (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={item === route}
-              onClick={() => select(item.id)}
-            >
-              <Image
-                width={70}
-                height={48}
-                src={photo(item)}
-                unoptimized
-                alt=""
-              />
-              <span>
-                <strong>{title(item)}</strong>
-                <small>
-                  {[
-                    item.place[lang],
-                    Number.isFinite(base) && money(base, lang),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </small>
-              </span>
-              <b className={item.active ? styles.open : styles.closed}>
-                {status(item)}
-              </b>
-            </button>
+            <tr key={item.id} aria-current={item === route}>
+              <th scope="row" data-label={columns[0]}>
+                <button
+                  type="button"
+                  className="tt-select"
+                  aria-pressed={item === route}
+                  onClick={() => select(item.id)}
+                >
+                  <Image
+                    width={60}
+                    height={42}
+                    src={photo(item)}
+                    unoptimized
+                    alt=""
+                  />
+                  <span>
+                    <strong>{title(item)}</strong>
+                    {item.name[lang].trim() && (
+                      <small className="tt-subline">
+                        {item.name[1 - lang]}
+                      </small>
+                    )}
+                  </span>
+                </button>
+              </th>
+              <td data-label={columns[1]}>
+                {location?.name[lang] || item.place[lang] || "—"}
+              </td>
+              <td data-label={columns[2]}>
+                {Number.isFinite(base) ? money(base, lang) : "—"}
+              </td>
+              <td data-label={columns[3]}>
+                {Number.isInteger(item.durationMinutes)
+                  ? duration(item, lang)
+                  : "—"}
+              </td>
+              <td data-label={columns[4]}>
+                <span
+                  className="tt-status"
+                  data-tone={
+                    item.archived
+                      ? "neutral"
+                      : item.active
+                        ? undefined
+                        : "warning"
+                  }
+                >
+                  {status(item)}
+                </span>
+              </td>
+            </tr>
           );
         })}
-      </div>
+      </AdminTable>
       <div className={styles.bar}>
         {!route.archived && (
           <div>
@@ -682,6 +718,7 @@ export default function TourEditor({
             />
             <TextField
               select
+              required
               id="tour-kind"
               label={t("Service type", "ประเภทบริการ")}
               size="small"
@@ -711,6 +748,7 @@ export default function TourEditor({
               <TextField
                 id="tour-province"
                 select
+                required
                 size="small"
                 slotProps={{
                   select: { native: true },
@@ -762,6 +800,7 @@ export default function TourEditor({
             <Pair
               label={t("Description (optional)", "รายละเอียด (ถ้ามี)")}
               long
+              optional
               value={route.description}
               change={(description) => edit({ description })}
             />
@@ -860,6 +899,7 @@ export default function TourEditor({
                 route.departures.map((time, i) => (
                   <TextField
                     key={i}
+                    required
                     label={t("Departure ", "รอบที่ ") + (i + 1)}
                     size="small"
                     type="time"
@@ -878,6 +918,7 @@ export default function TourEditor({
                 <TextField
                   type="number"
                   size="small"
+                  required
                   label={t("Minimum days", "จำนวนวันขั้นต่ำ")}
                   value={Number.isFinite(route.minDays) ? route.minDays : ""}
                   slotProps={{ htmlInput: { min: floor, max: 7 } }}
@@ -900,6 +941,7 @@ export default function TourEditor({
               <TextField
                 type="number"
                 size="small"
+                required
                 label={t("Duration (min)", "ระยะเวลา (นาที)")}
                 slotProps={{ htmlInput: { min: 60, max: maximum, step: 1 } }}
                 error={!validDuration}
@@ -930,6 +972,7 @@ export default function TourEditor({
               <TextField
                 type="number"
                 size="small"
+                required
                 label={t("Passengers (1–4)", "ผู้โดยสารสูงสุด (1–4)")}
                 slotProps={{ htmlInput: { min: 1, max: 4 } }}
                 value={

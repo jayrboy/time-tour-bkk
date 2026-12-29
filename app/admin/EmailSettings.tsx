@@ -94,6 +94,7 @@ function Editor({
         </small>
         <TextField
           select
+          required
           label={t("Delivery mode", "โหมดการส่ง")}
           value={value.deliveryMode}
           onChange={(e) => {
@@ -162,6 +163,7 @@ function Editor({
         <div className={styles.grid}>
           <TextField
             select
+            required
             label={t("Retries for temporary errors", "ลองใหม่เมื่อขัดข้องชั่วคราว")}
             value={value.maxRetries}
             onChange={(e) => edit({ maxRetries: Number(e.target.value) })}

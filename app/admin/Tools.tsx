@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Image from "next/image";
 import { Download, Eye, Link2, QrCode, X } from "lucide-react";
 import { createPoster, poster } from "./qrPoster";
@@ -9,7 +9,10 @@ import {
   InputAdornment,
   LinearProgress,
   TextField,
+  FormControl,
+  FormLabel,
   FormControlLabel,
+  Pagination,
   Checkbox,
   Alert,
 } from "@mui/material";
@@ -20,6 +23,9 @@ import {
   roles,
 } from "../platform";
 import { useAdmin, useResource, useSave, api } from "./client";
+import { LogMaintenance } from "./LogMaintenance";
+import { AdminTable } from "./AdminTable";
+import { communicationLabels } from "./communication-labels";
 import QRCode from "qrcode";
 
 function TimeField({
@@ -227,6 +233,7 @@ export function QrGenerator() {
     <div className="panel">
       <TextField
         type="url"
+        required
         label={t("Destination URL", "URL ปลายทาง")}
         placeholder="https://…"
         autoComplete="off"
@@ -282,7 +289,7 @@ type Bulletin = {
   pinned: boolean;
   enabled: boolean;
   startsAt: string;
-  expiresAt: string;
+  expiresAt: string | null;
   roles: string[];
 };
 export function News() {
@@ -305,12 +312,21 @@ export function News() {
       [field]: draft[field].map((value, i) => (i === index ? text : value)),
     });
   const languages = ["EN", "TH"];
+  const title = t("Announcement history", "รายการข่าวภายใน");
+  const columns = [
+    t("Headline", "หัวข้อ"),
+    t("Recipients", "ผู้รับ"),
+    t("Publish from", "เริ่มเผยแพร่"),
+    t("Expires", "หมดอายุ"),
+    t("Actions", "จัดการ"),
+  ];
   return (
     <>
       <form
         className="panel"
         onSubmit={async (e) => {
           e.preventDefault();
+          if (!draft.roles.length) return;
           const value = {
             ...draft,
             startsAt: draft.startsAt || new Date().toISOString(),
@@ -338,28 +354,36 @@ export function News() {
             />
           </div>
         ))}
-        <div className="row">
-          {roles.map((r) => (
-            <FormControlLabel
-              key={r}
-              label={r}
-              control={
-                <Checkbox
-                  name="role"
-                  value={r}
-                  checked={draft.roles.includes(r)}
-                  onChange={(_, checked) =>
-                    update({
-                      roles: roles.filter((role) =>
-                        role === r ? checked : draft.roles.includes(role),
-                      ),
-                    })
-                  }
-                />
-              }
-            />
-          ))}
-        </div>
+        <FormControl component="fieldset">
+          <FormLabel component="legend" required>
+            {t(
+              "Recipients (choose at least one role)",
+              "ผู้รับ (เลือกอย่างน้อยหนึ่งกลุ่ม)",
+            )}
+          </FormLabel>
+          <div className="row">
+            {roles.map((r) => (
+              <FormControlLabel
+                key={r}
+                label={r}
+                control={
+                  <Checkbox
+                    name="role"
+                    value={r}
+                    checked={draft.roles.includes(r)}
+                    onChange={(_, checked) =>
+                      update({
+                        roles: roles.filter((role) =>
+                          role === r ? checked : draft.roles.includes(role),
+                        ),
+                      })
+                    }
+                  />
+                }
+              />
+            ))}
+          </div>
+        </FormControl>
         <div className="row">
           <TimeField
             label={t("Publish from", "เริ่มเผยแพร่")}
@@ -419,29 +443,66 @@ export function News() {
             ))}
           </div>
         </section>
-        <Button variant="contained" type="submit" disabled={busy}>
+        <Button
+          variant="contained"
+          type="submit"
+          disabled={busy || !draft.roles.length}
+        >
           {t("Publish announcement", "เผยแพร่ข่าว")}
         </Button>
       </form>
-      {data?.items.map((n) => (
-        <div className="panel" key={n._id}>
-          <small>
-            {localTime(n.startsAt, lang)} · {n.roles.join(", ")}
-          </small>
-          <b>{n.headline[lang]}</b>
-          {n.body[lang]}
-          {n.enabled ? (
-            <Button
-              disabled={busy}
-              onClick={() => save("withdraw", { id: n._id })}
-            >
-              {t("Withdraw", "ยกเลิกข่าว")}
-            </Button>
-          ) : (
-            t("Withdrawn", "ยกเลิกแล้ว")
-          )}
-        </div>
-      ))}
+      {data && (
+        <section className="panel">
+          <h3>
+            {title} · {data.items.length}
+          </h3>
+          <AdminTable
+            title={title}
+            columns={columns}
+            empty={
+              data.items.length
+                ? undefined
+                : t("No announcements", "ยังไม่มีข่าวภายใน")
+            }
+          >
+            {data.items.map((n) => (
+              <tr key={n._id}>
+                <th scope="row" data-label={columns[0]}>
+                  <details>
+                    <summary>
+                      {n.pinned && "◆ "}
+                      {n.headline[lang]}
+                    </summary>
+                    <div className="preview" style={{ fontWeight: 400 }}>
+                      {n.body[lang]}
+                    </div>
+                  </details>
+                </th>
+                <td data-label={columns[1]}>{n.roles.join(", ")}</td>
+                <td data-label={columns[2]}>{localTime(n.startsAt, lang)}</td>
+                <td data-label={columns[3]}>
+                  {n.expiresAt
+                    ? localTime(n.expiresAt, lang)
+                    : t("No expiry", "ไม่กำหนด")}
+                </td>
+                <td data-label={columns[4]}>
+                  {n.enabled ? (
+                    <Button
+                      size="small"
+                      disabled={busy}
+                      onClick={() => save("withdraw", { id: n._id })}
+                    >
+                      {t("Withdraw", "ยกเลิกข่าว")}
+                    </Button>
+                  ) : (
+                    t("Withdrawn", "ยกเลิกแล้ว")
+                  )}
+                </td>
+              </tr>
+            ))}
+          </AdminTable>
+        </section>
+      )}
     </>
   );
 }
@@ -460,39 +521,179 @@ type Delivery = {
 };
 export function Deliveries() {
   const { lang, t } = useAdmin();
-  const { data } = useResource<{
+  const { data, refresh } = useResource<{
     list: Delivery[];
     pending: { ref: string; at: string }[];
     emailStatus: string;
   }>("deliveries", "admin", 20000);
+  const [open, setOpen] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const title = t("Email delivery", "การส่งอีเมล");
+  const pending = t("Pending reminders", "งานเตือนที่รอส่ง");
+  const ref = t("Booking", "เลขจอง");
+  const columns = [
+    ref,
+    t("Event time (UTC+7)", "เวลาในระบบ (UTC+7)"),
+    t("Event", "เหตุการณ์"),
+    t("Status", "สถานะ"),
+    t("Attempts", "จำนวนครั้ง"),
+    t("Details", "รายละเอียด"),
+  ];
+  const scheduled = [ref, t("Scheduled for (UTC+7)", "กำหนดส่ง (UTC+7)")];
+  const term = search.trim().toLowerCase();
+  const labels = communicationLabels(t);
+  const rows =
+    data?.list.filter((row) =>
+      [
+        row.ref,
+        row.status,
+        row.event,
+        row.heading,
+        labels[row.status],
+        labels[row.event],
+      ].some((value) => value?.toLowerCase().includes(term)),
+    ) ?? [];
+  const size = 15;
+  const pages = Math.ceil(rows.length / size);
+  const selected = Math.min(page, pages || 1);
   return (
     <>
-      <div className="panel">
-        <h3>
-          {t("Pending reminders", "งานเตือนที่รอส่ง")} · {data?.pending.length}
-        </h3>
-        {data?.pending.map((p) => (
-          <p key={p.ref}>
-            {p.ref} · {localTime(p.at, lang)} UTC+7
-          </p>
-        ))}
-      </div>
-      <p>
-        {t("Email delivery", "การส่งอีเมล")} · {data?.emailStatus ?? "…"}
-      </p>
-      {data?.list.map((d) => (
-        <details key={d._id} className="panel">
-          <summary>
-            {d.status} · {d.ref} · {d.event}
-          </summary>
-          <small>
-            {localTime(d.at, lang)} · {d.locale} · v{d.version} · {d.masked} ·{" "}
-            {t("Attempts", "จำนวนครั้ง")} {d.attempts}
-          </small>
-          <h3>{d.heading}</h3>
-          <div className="preview">{d.body}</div>
-        </details>
-      ))}
+      <section className="panel">
+        <div className="table-heading">
+          <h3>
+            {title} · {data?.emailStatus ?? "…"}
+          </h3>
+          <LogMaintenance
+            kind="email"
+            onCleared={() => {
+              setOpen("");
+              setPage(1);
+              void refresh();
+            }}
+          />
+        </div>
+        <TextField
+          size="small"
+          type="search"
+          label={t("Search the latest 150 emails", "ค้นหาในอีเมลล่าสุด 150 รายการ")}
+          placeholder={t(
+            "Booking, subject, event or status",
+            "เลขจอง หัวข้อ เหตุการณ์ หรือสถานะ",
+          )}
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+            setOpen("");
+          }}
+        />
+        {data && (
+          <AdminTable
+            title={title}
+            columns={columns}
+            empty={
+              rows.length ? undefined : t("No matching emails", "ไม่พบประวัติอีเมล")
+            }
+          >
+            {rows.slice((selected - 1) * size, selected * size).map((d, i) => {
+              const expanded = open === d._id;
+              const tone = ["ACCEPTED", "SIMULATED"].includes(d.status)
+                ? "success"
+                : ["FAILED", "TIMEOUT", "BOUNCE", "QUOTA", "BLOCKED"].includes(
+                      d.status,
+                    )
+                  ? "warning"
+                  : "neutral";
+              return (
+                <Fragment key={d._id}>
+                  <tr>
+                    <th scope="row" data-label={columns[0]}>
+                      {d.ref}
+                      <small className="tt-subline">{d.masked}</small>
+                    </th>
+                    <td data-label={columns[1]}>{localTime(d.at, lang)}</td>
+                    <td data-label={columns[2]}>
+                      {labels[d.event] ?? d.event}
+                      <small className="tt-subline">
+                        {d.locale} · v{d.version}
+                      </small>
+                    </td>
+                    <td data-label={columns[3]}>
+                      <span className="tt-status" data-tone={tone}>
+                        {labels[d.status] ?? d.status}
+                      </span>
+                    </td>
+                    <td data-label={columns[4]}>{d.attempts}</td>
+                    <td data-label={columns[5]}>
+                      <Button
+                        size="small"
+                        aria-expanded={expanded}
+                        aria-controls={
+                          expanded ? "mail-detail-" + i : undefined
+                        }
+                        onClick={() => setOpen(expanded ? "" : d._id)}
+                      >
+                        {expanded
+                          ? t("Hide message", "ซ่อนข้อความ")
+                          : t("View message", "ดูข้อความ")}
+                      </Button>
+                    </td>
+                  </tr>
+                  {expanded && (
+                    <tr className="tt-detail" id={"mail-detail-" + i}>
+                      <td colSpan={columns.length}>
+                        <small className="tt-subline">
+                          {d.event} · {d.status}
+                        </small>
+                        <b>{d.heading}</b>
+                        <div className="preview">{d.body}</div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </AdminTable>
+        )}
+        {pages > 1 && (
+          <Pagination
+            size="small"
+            siblingCount={0}
+            page={selected}
+            count={pages}
+            onChange={(_, p) => {
+              setPage(p);
+              setOpen("");
+            }}
+          />
+        )}
+      </section>
+      {data && (
+        <section className="panel">
+          <h3>
+            {pending} · {data.pending.length}
+          </h3>
+          <AdminTable
+            title={pending}
+            columns={scheduled}
+            empty={
+              data.pending.length
+                ? undefined
+                : t("No pending reminders", "ไม่มีงานเตือนที่รอส่ง")
+            }
+          >
+            {data.pending.map((p) => (
+              <tr key={p.ref}>
+                <th scope="row" data-label={scheduled[0]}>
+                  {p.ref}
+                </th>
+                <td data-label={scheduled[1]}>{localTime(p.at, lang)}</td>
+              </tr>
+            ))}
+          </AdminTable>
+        </section>
+      )}
     </>
   );
 }
@@ -517,66 +718,129 @@ export function History() {
   const { busy, save } = useSave(refresh);
   const [reason, setReason] = useState(""),
     [query, setQuery] = useState("");
+  const editable = session.canEdit.length > 0;
+  const title = t("Revision history", "ประวัติการแก้ไข");
+  const related = t("Related activity", "ประวัติการดำเนินการที่เกี่ยวข้อง");
+  const time = t("Date and time (UTC+7)", "วันเวลา (UTC+7)");
+  const actor = t("Edited by", "ผู้แก้ไข");
+  const columns = [
+    t("Version", "รุ่น"),
+    time,
+    actor,
+    t("Changes", "รายการที่แก้ไข"),
+    t("Reason", "เหตุผล"),
+  ];
+  if (editable) columns.push(t("Actions", "จัดการ"));
+  const events = [
+    time,
+    actor,
+    t("Action", "การดำเนินการ"),
+    t("Target", "เป้าหมาย"),
+  ];
+  const rows = data?.rows.filter((r) =>
+    JSON.stringify(r).toLowerCase().includes(query.trim().toLowerCase()),
+  );
   return (
     <>
-      <div className="panel">
-        <TextField
-          label={t("Search revisions", "ค้นหารุ่น")}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        {session.canEdit.length > 0 && (
+      <section className="panel">
+        <div className="row" style={{ alignItems: "flex-start" }}>
           <TextField
-            label={t("Rollback reason", "เหตุผลที่ย้อนรุ่น")}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
+            label={t("Search revisions", "ค้นหารุ่น")}
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
           />
+          {editable && (
+            <TextField
+              label={t("Rollback reason", "เหตุผลที่ย้อนรุ่น")}
+              required
+              helperText={t(
+                "At least 2 characters to restore settings",
+                "กรอกอย่างน้อย 2 ตัวอักษรเพื่อย้อนรุ่น",
+              )}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          )}
+        </div>
+        {data && rows && (
+          <AdminTable
+            title={title}
+            columns={columns}
+            empty={
+              rows.length
+                ? undefined
+                : t("No matching revisions", "ไม่พบรุ่นที่ตรงกับคำค้น")
+            }
+          >
+            {rows.map((r) => (
+              <tr key={r._id}>
+                <th scope="row" data-label={columns[0]}>
+                  v{r._id}
+                  {r._id === data.rows[0]._id && (
+                    <div>
+                      <span className="tt-status">{t("Current", "ใช้อยู่")}</span>
+                    </div>
+                  )}
+                </th>
+                <td data-label={columns[1]}>
+                  {r._id > 1 ? localTime(r.createdAt, lang) : "—"}
+                </td>
+                <td data-label={columns[2]}>{r.actor}</td>
+                <td data-label={columns[3]}>{r.changes.join(", ") || "—"}</td>
+                <td data-label={columns[4]}>{r.reason}</td>
+                {editable && (
+                  <td data-label={columns[5]}>
+                    {r._id !== data.rows[0]._id ? (
+                      <Button
+                        size="small"
+                        disabled={busy || reason.trim().length < 2}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              t(
+                                `Restore the settings you can edit as a new revision in ${session.environment}?`,
+                                `คืนค่าเฉพาะที่มีสิทธิ์เป็นรุ่นใหม่ใน ${session.environment} หรือไม่`,
+                              ),
+                            )
+                          )
+                            save("rollback", {
+                              environment: session.environment,
+                              source: r._id,
+                              version: data.rows[0]._id,
+                              reason,
+                            });
+                        }}
+                      >
+                        {t("Restore as new revision", "ย้อนเป็นรุ่นใหม่")}
+                      </Button>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </AdminTable>
         )}
-      </div>
-      {data?.rows
-        .filter((r) =>
-          JSON.stringify(r).toLowerCase().includes(query.toLowerCase()),
-        )
-        .map((r) => (
-          <div key={r._id} className="panel">
-            <h3>
-              v{r._id} · {r.actor}
-            </h3>
-            <small>
-              {r._id > 1 && localTime(r.createdAt, lang)} ·{" "}
-              {r.changes.join(", ")}
-            </small>
-            <p>{r.reason}</p>
-            {session.canEdit.length > 0 && r._id !== data.rows[0]._id && (
-              <Button
-                disabled={busy || reason.trim().length < 2}
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      t(
-                        `Restore the settings you can edit as a new revision in ${session.environment}?`,
-                        `คืนค่าเฉพาะที่มีสิทธิ์เป็นรุ่นใหม่ใน ${session.environment} หรือไม่`,
-                      ),
-                    )
-                  )
-                    save("rollback", {
-                      environment: session.environment,
-                      source: r._id,
-                      version: data.rows[0]._id,
-                      reason,
-                    });
-                }}
-              >
-                {t("Restore as new revision", "ย้อนเป็นรุ่นใหม่")}
-              </Button>
-            )}
-          </div>
-        ))}
-      {data?.logs.map((l, i) => (
-        <p key={i}>
-          {localTime(l.createdAt, lang)} · {l.actor} · {l.action} · {l.target}
-        </p>
-      ))}
+      </section>
+      {!!data?.logs.length && (
+        <section className="panel">
+          <h3>{related}</h3>
+          <AdminTable title={related} columns={events}>
+            {data.logs.map((l, i) => (
+              <tr key={i}>
+                <th scope="row" data-label={events[0]}>
+                  {localTime(l.createdAt, lang)}
+                </th>
+                <td data-label={events[1]}>{l.actor}</td>
+                <td data-label={events[2]}>{l.action}</td>
+                <td data-label={events[3]}>{l.target || "—"}</td>
+              </tr>
+            ))}
+          </AdminTable>
+        </section>
+      )}
     </>
   );
 }

@@ -218,7 +218,8 @@ try {
   });
   const panel = page.locator(".work");
   const button = (name) => panel.getByRole("button", { name, exact: true });
-  const field = (name) => panel.getByLabel(name, { exact: true });
+  const field = (name) =>
+    panel.getByLabel(new RegExp("^" + RegExp.escape(name) + "\\s*\\*?$"));
   const visible = field("Show in dropdown");
   const preview = panel.getByRole("region", { name: "Live preview" });
   const options = preview.locator('select[lang="en"] option');
@@ -403,6 +404,9 @@ try {
   assert.match(await panel.innerText(), /Card payments are off/);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(new URL("/admin?area=operations&lang=en", root).href);
+  const bookings = panel.getByRole("table", { name: "Bookings" });
+  await bookings.getByRole("rowheader", { name: /TTB-DEMO-001/ }).waitFor();
+  await bookings.getByRole("button", { name: /^Details/ }).click();
   await button("Change trip").waitFor();
   await layout("bookings-wide");
   const { left, right } = await field("Search bookings").evaluate((input) => {
@@ -423,13 +427,13 @@ try {
   const payment = booking.locator(".booking-payment");
   assert.match(await payment.innerText(), /THB 1,650/);
   const position = async (element) => (await element.boundingBox()).x;
-  const ref = booking.getByText("TTB-DEMO-001");
-  const contact = booking.locator("summary");
-  assert.ok((await position(ref)) < (await position(contact)));
+  const pickupDetails = booking.locator(".booking-overview > div").first();
+  const contact = booking.locator(".booking-overview > div").nth(1);
+  assert.ok((await position(pickupDetails)) < (await position(contact)));
   assert.ok((await position(contact)) < (await position(payment)));
   await page.setViewportSize({ width: 360, height: 800 });
   await layout("bookings-mobile");
-  assert.equal(await position(ref), await position(payment));
+  assert.equal(await position(pickupDetails), await position(payment));
   await page.setViewportSize({ width: 1366, height: 900 });
   await layout("bookings-laptop");
   await button("Change trip").click();

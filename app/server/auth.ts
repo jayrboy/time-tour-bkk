@@ -1,4 +1,9 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 import type { NextRequest } from "next/server";
 import { db } from "./db";
 import { auditAction } from "./audit";
@@ -15,6 +20,12 @@ function signingKey() {
   const key = process.env.TTB_JWT_SECRET;
   if (!key || key.length < 32) throw Error("Missing session configuration");
   return new TextEncoder().encode(key);
+}
+export function signLogBackup(context: string) {
+  return createHmac("sha256", signingKey())
+    .update("TimeTourBKK:log-backup:v1:")
+    .update(context)
+    .digest("hex");
 }
 function sign(subject: string, audience: Audience) {
   return new SignJWT({})

@@ -18,7 +18,7 @@ import {
   Printer,
   MessagesSquare,
 } from "lucide-react";
-import { ContactPhones, People, TravelDate } from "./Fields";
+import { ContactPhones, FieldLabel, People, TravelDate } from "./Fields";
 import { pickupDue, pickupPaymentPercent } from "../fares";
 import { tourSlots } from "../tour-catalog";
 import { marketGallery } from "../trips";
@@ -482,8 +482,9 @@ export function Detail({
             compact
           />
           <label className="tt-box">
-            {t("Departure", "รอบรถออก")}
+            <FieldLabel required>{t("Departure", "รอบรถออก")}</FieldLabel>
             <select
+              required
               value={choice.slot}
               onChange={(e) => update({ slot: e.target.value as Slot })}
             >
@@ -504,9 +505,12 @@ export function Detail({
           </label>
         </div>
         <label className="tt-box">
-          {t("Pickup point", "จุดรับ")}
+          <FieldLabel required={!airport}>
+            {t("Pickup point", "จุดรับ")}
+          </FieldLabel>
           <select
             disabled={airport}
+            required={!airport}
             value={pickupItem?.id ?? ""}
             onChange={(e) => {
               const item = pickups.find((p) => p.id === e.target.value);
@@ -829,8 +833,11 @@ export function Checkout({
           }
         />
         <label className="tt-box">
-          {t("Notification language", "ภาษาที่รับแจ้งเตือน")}
+          <FieldLabel required>
+            {t("Notification language", "ภาษาที่รับแจ้งเตือน")}
+          </FieldLabel>
           <select
+            required
             value={contact.locale}
             onChange={(e) => patch({ locale: Number(e.target.value) })}
           >

@@ -37,7 +37,10 @@ function AccountDialog({
   const { t } = useAdmin();
   const { save, busy } = useSave(refresh);
   const [error, setError] = useState("");
+  const [hasPassword, setHasPassword] = useState(false);
+  const [hasConfirmation, setHasConfirmation] = useState(false);
   const creating = action.kind === "createAccount";
+  const passwordRequired = creating || hasPassword || hasConfirmation;
   const deleting = action.kind === "deleteAccount";
   const user = creating ? null : action.user;
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -115,7 +118,7 @@ function AccountDialog({
                 label={t("Username", "ชื่อบัญชี")}
                 defaultValue={user?.id ?? ""}
                 autoComplete="off"
-                required
+                required={creating}
                 slotProps={{
                   htmlInput: {
                     readOnly: !creating,
@@ -143,6 +146,7 @@ function AccountDialog({
               />
               <TextField
                 select
+                required
                 name="role"
                 label={t("Role", "บทบาท")}
                 defaultValue={user?.role ?? "staff"}
@@ -162,7 +166,8 @@ function AccountDialog({
               />
               <PasswordField
                 t={t}
-                required={creating}
+                required={passwordRequired}
+                onFilledChange={setHasPassword}
                 label={t("New password", "รหัสผ่านใหม่")}
                 helperText={
                   creating
@@ -175,7 +180,8 @@ function AccountDialog({
               />
               <PasswordField
                 t={t}
-                required={creating}
+                required={passwordRequired}
+                onFilledChange={setHasConfirmation}
                 name="confirmPassword"
                 label={t("Confirm password", "ยืนยันรหัสผ่าน")}
               />

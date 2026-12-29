@@ -104,7 +104,8 @@ try {
   });
   await page.goto(new URL("/admin?area=tours&lang=en", root).href);
   const panel = page.locator(".work");
-  const field = (name) => panel.getByLabel(name, { exact: true });
+  const field = (name) =>
+    panel.getByLabel(new RegExp("^" + RegExp.escape(name) + "\\s*\\*?$"));
   const button = (name) => panel.getByRole("button", { name, exact: true });
   const preview = panel.getByRole("region", { name: "Live preview" });
   const fit = async () =>
@@ -115,6 +116,8 @@ try {
       "Tour editor overflows",
     );
   const minutes = field("Duration (min)");
+  await panel.getByRole("table", { name: "Tour list" }).waitFor();
+  assert.ok(await minutes.evaluate((el) => el.required));
   await minutes.fill("480");
   assert.match(await preview.innerText(), /Meet 07:00 · Travel 07:30–15:00/);
   await minutes.fill("660");
