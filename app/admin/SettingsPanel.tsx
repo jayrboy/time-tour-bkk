@@ -14,6 +14,7 @@ import { asBangkokInput, fromBangkokInput, localTime } from "../platform";
 import type { Values } from "../server/settings";
 import { normalizeTour, tourValidation } from "../tour-catalog";
 import { masterValidation } from "../master-data";
+import { pickupPaymentPercent } from "../fares";
 import ConfigPreview from "./ConfigPreview";
 import MasterData from "./MasterData";
 import TourEditor from "./TourEditor";
@@ -256,8 +257,8 @@ function Editor({
             </small>
             <Alert severity="info">
               {t(
-                "Card payments are off. This percentage only sets the deposit amount. Enter 0 to disable deposits.",
-                "ยังไม่เปิดชำระผ่านบัตร เปอร์เซ็นต์นี้ใช้กำหนดยอดมัดจำเท่านั้น ใส่ 0 เพื่อปิดมัดจำ",
+                `Card payments are off. Enter 0 to disable deposits. The deposit setting does not change the ${pickupPaymentPercent}% due at pickup on new bookings.`,
+                `ยังไม่เปิดชำระผ่านบัตร ใส่ 0 เพื่อปิดมัดจำ การตั้งค่านี้ไม่เปลี่ยนยอดที่ลูกค้าต้องชำระเมื่อคนขับมารับ ซึ่งอยู่ที่ ${pickupPaymentPercent}% ของยอดสุทธิสำหรับการจองใหม่`,
               )}
             </Alert>
             {invalidRate && (

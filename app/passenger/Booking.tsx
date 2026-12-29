@@ -19,7 +19,9 @@ import {
   MessagesSquare,
 } from "lucide-react";
 import { ContactPhones, People, TravelDate } from "./Fields";
+import { pickupDue, pickupPaymentPercent } from "../fares";
 import { tourSlots } from "../tour-catalog";
+import { marketGallery } from "../trips";
 import type { Notice } from "../server/notifications";
 import { defaultPickups, type Pickup } from "../master-data";
 import Itinerary from "./Itinerary";
@@ -28,6 +30,7 @@ import {
   travelDates,
   quotedMoney,
   duration,
+  largeBagCounts,
   money,
   mapURL,
   photo,
@@ -51,11 +54,13 @@ export function Breakdown({
   lang,
   days = 1,
   usdRate,
+  pickupPercent,
 }: {
   fare: Fare;
   lang: number;
   days?: number;
   usdRate?: number;
+  pickupPercent?: number;
 }) {
   const t = tr(lang);
   const currency = (n: number) => money(n, lang);
@@ -97,6 +102,17 @@ export function Breakdown({
         <div>
           <span>{t("USD estimate", "ประมาณเป็นดอลลาร์สหรัฐ")}</span>
           <strong>{quotedMoney(fare.total, lang, usdRate)}</strong>
+        </div>
+      )}
+      {pickupPercent !== undefined && (
+        <div>
+          <span>
+            {t(
+              `Pay ${pickupPercent}% when your driver picks you up`,
+              `ชำระ ${pickupPercent}% ของยอดสุทธิเมื่อคนขับมารับ`,
+            )}
+          </span>
+          <strong>{currency(pickupDue(fare.total, pickupPercent))}</strong>
         </div>
       )}
     </div>
@@ -170,8 +186,13 @@ function Meeting({
   );
 }
 
-function Exclusions({ lang, airport }: { lang: number; airport: boolean }) {
+function Exclusions({ lang, tour }: { lang: number; tour: Tour }) {
   const t = tr(lang);
+  const ancientCity =
+    tour?.image === "/api/covers/ancient-city" ||
+    (tour?.id === 12 &&
+      tour.provinceId === "samut-prakan" &&
+      tour.kind === "province");
   return (
     <p>
       <b>{t("Not included", "ไม่รวม")}</b> ·{" "}
@@ -179,21 +200,27 @@ function Exclusions({ lang, airport }: { lang: number; airport: boolean }) {
         "Expressway tolls, tollway fees and parking",
         "ค่าทางด่วน ค่าโทลล์เวย์ และค่าที่จอดรถ",
       )}
-      {!airport && t(", meals and admission fees", " รวมถึงค่าอาหารและค่าเข้าชม")}
+      {ancientCity
+        ? t(
+            ", meals and Ancient City admission tickets",
+            " รวมถึงค่าอาหารและค่าบัตรเข้าชมเมืองโบราณ",
+          )
+        : tour?.kind !== "airport" &&
+          t(", meals and admission fees", " รวมถึงค่าอาหารและค่าเข้าชม")}
     </p>
   );
 }
-function Included({ lang, airport }: { lang: number; airport: boolean }) {
+function Included({ lang, tour }: { lang: number; tour: Tour }) {
   const t = tr(lang);
   return (
     <div className="tt-policy">
       <p>
         <b>{t("Included", "รวมแล้ว")}</b> ·{" "}
-        {airport
+        {tour.kind === "airport"
           ? t("One-way transfer, driver and fuel", "รถเที่ยวเดียว คนขับและน้ำมัน")
           : t("Round trip, driver and fuel", "รถไปกลับ คนขับและน้ำมัน")}
       </p>
-      <Exclusions lang={lang} airport={airport} />
+      <Exclusions lang={lang} tour={tour} />
       <p>
         {t(
           "Confirmation is instant if a car is still available. No online payment is collected. Request changes or cancellation in My trips. Your original trip stays booked until staff confirm the change.",
@@ -227,12 +254,25 @@ export function QuoteInfo({ lang, quote }: { lang: number; quote: Quote }) {
   );
 }
 
+const creditedPhotos = new Set([
+  ...marketGallery,
+  "/api/covers/ko-kret",
+  "/api/covers/ancient-city",
+]);
+
 function TourGallery({ tour, lang }: { tour: Tour; lang: number }) {
   const t = tr(lang);
   const photos = [tour.image, ...tour.gallery];
   const [selected, setSelected] = useState(0);
   const current = selected % photos.length;
-  const src = photo({ image: photos[current] });
+  const image = photos[current];
+  const src = photo({ image });
+  const portrait = image === "/api/covers/phanan-choeng";
+  const alt = portrait
+    ? t("Luang Pho To, Wat Phanan Choeng", "หลวงพ่อโต วัดพนัญเชิง")
+    : image === "/api/covers/ayothaya-market"
+      ? t("Ayothaya Floating Market", "ตลาดน้ำอโยธยา")
+      : tour.name[lang];
   return (
     <div
       className="tt-gallery"
@@ -241,7 +281,10 @@ function TourGallery({ tour, lang }: { tour: Tour; lang: number }) {
     >
       <Image
         src={src}
-        alt={tour.name[lang]}
+        alt={alt}
+        style={
+          portrait ? { objectFit: "contain", background: "#143833" } : undefined
+        }
         unoptimized={src.startsWith("/api/")}
         fill
         sizes="(max-width: 880px) 92vw, 790px"
@@ -341,6 +384,18 @@ export function Detail({
       {description && <p className="tt-description">{description}</p>}
       {!!tour.gallery?.length && (
         <TourGallery key={tour.id} tour={tour} lang={lang} />
+      )}
+      {(creditedPhotos.has(tour.image) ||
+        tour.gallery?.some((image) => creditedPhotos.has(image))) && (
+        <small>
+          <a
+            href="/covers/photo-credits.txt"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {t("Photo credits", "เครดิตภาพ")}
+          </a>
+        </small>
       )}
       <h3>{t("Where to meet", "ขึ้นรถที่ไหน")}</h3>
       {pickupItem ? (
@@ -500,6 +555,27 @@ export function Detail({
           {t("Each adult and child uses one seat.", "ผู้ใหญ่และเด็กนับคนละหนึ่งที่นั่ง")}
           {t(` Up to ${capacity} per car.`, ` สูงสุด ${capacity} คนต่อคัน`)}
         </small>
+        {airport && (
+          <label className="tt-box">
+            {t(
+              "Large suitcases (max 2 per car)",
+              "กระเป๋าเดินทางใบใหญ่ (สูงสุด 2 ใบต่อคัน)",
+            )}
+            <select
+              name="largeBags"
+              value={choice.largeBags ?? 0}
+              onChange={(event) =>
+                update({ largeBags: Number(event.target.value) })
+              }
+            >
+              {largeBagCounts.map((n) => (
+                <option key={n} value={n}>
+                  {n} {t(n === 1 ? "suitcase" : "suitcases", "ใบ")}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {choice.count > capacity ? (
           <Alert severity="warning">
             {t(
@@ -514,12 +590,18 @@ export function Detail({
                 ? t("Your quote", "ราคาที่ตรวจแล้ว")
                 : t("Estimated fare", "ราคาโดยประมาณ")}
             </h3>
-            <Breakdown fare={fare} lang={lang} days={days} usdRate={usdRate} />
+            <Breakdown
+              fare={fare}
+              lang={lang}
+              days={days}
+              usdRate={usdRate}
+              pickupPercent={pickupPaymentPercent}
+            />
             {quote && <QuoteInfo quote={quote} lang={lang} />}
           </>
         )}
       </div>
-      <Included lang={lang} airport={tour.kind === "airport"} />
+      <Included lang={lang} tour={tour} />
       <p className="tt-note">
         {t(
           "Check Notifications on your travel day for a reminder.",
@@ -555,6 +637,7 @@ function Summary({
     price.planName?.[lang] ??
     tour?.plans?.find((p) => p.id === choice.planId)?.name[lang];
   const hotel = (price.pickupId ?? choice.pickupId) === "hotel";
+  const bags = price.largeBags ?? choice.largeBags;
   return (
     <>
       <h3>
@@ -566,6 +649,13 @@ function Summary({
         {travelDates(choice.date, choice.days ?? 1, lang)} · {choice.count}{" "}
         {t(choice.count === 1 ? "traveller" : "travellers", "คน")} (
         {t("children", "เด็ก")} {choice.children})
+        {bags !== undefined && (
+          <>
+            {" "}
+            · {t("Large suitcases", "กระเป๋าเดินทางใบใหญ่")} {bags}
+            {t("", " ใบ")}
+          </>
+        )}
       </p>
       {planName && (
         <p>
@@ -593,6 +683,13 @@ function Summary({
         fare={price}
         days={choice.days}
         usdRate={usdRate}
+        pickupPercent={
+          "status" in choice
+            ? choice.status === "CONFIRMED"
+              ? choice.pickupPaymentPercent
+              : undefined
+            : pickupPaymentPercent
+        }
       />
     </>
   );
@@ -663,7 +760,7 @@ export function Checkout({
         usdRate={usdRate}
       />
       <QuoteInfo lang={lang} quote={quote} />
-      <Included lang={lang} airport={tour.kind === "airport"} />
+      <Included lang={lang} tour={tour} />
       <h3>{t("Contact details", "ข้อมูลติดต่อ")}</h3>
       <p className="tt-note">
         {t(
@@ -863,12 +960,9 @@ export function Receipt({
         <>
           <p>
             <b>{t("Payment pending", "ยังไม่ได้ชำระเงิน")}</b> ·{" "}
-            {t(
-              "No online payment was collected. Contact the team for payment instructions.",
-              "ระบบไม่ได้เรียกเก็บเงินออนไลน์ โปรดสอบถามวิธีชำระเงินกับเจ้าหน้าที่",
-            )}
+            {t("No online payment was collected.", "ระบบไม่ได้เรียกเก็บเงินออนไลน์")}
           </p>
-          <Exclusions lang={lang} airport={tour?.kind === "airport"} />
+          <Exclusions lang={lang} tour={tour} />
           <label className="tt-box tt-noprint">
             {t(
               "Language for future notifications",

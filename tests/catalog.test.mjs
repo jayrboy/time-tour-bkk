@@ -120,6 +120,23 @@ test(
     assert.equal(stats.imageBytes, content.length);
     assert.ok(stats.dataBytes > 0);
     assert.equal(stats.maxPoolSize, 3);
+    // A previously published catalogue has its own arrays, even when empty.
+    const previous = structuredClone(defaults);
+    previous.provinces = previous.provinces.filter(
+      (p) => p.id !== "nonthaburi",
+    );
+    previous.tours = previous.tours.slice(0, 11);
+    previous.tours[0].plans = previous.tours[0].plans.slice(0, 1);
+    previous.tours[0].gallery = [image];
+    await db
+      .collection("configVersions")
+      .insertOne({ _id: 1, values: previous });
+    const expanded = await settings();
+    assert.equal(expanded.tours.length, 13);
+    assert.equal(expanded.provinces.at(-1).id, "nonthaburi");
+    assert.equal(expanded.tours[0].plans.at(-1).id, "ayothaya-market");
+    assert.equal(expanded.tours[0].gallery[0], image);
+    assert.equal(expanded.tours[0].gallery.length, 3);
     const legacy = defaults.tours
       .slice(0, 3)
       .map(({ name, active, stops }) => ({
@@ -137,8 +154,9 @@ test(
       },
     });
     const { tours } = await settings();
+    assert.equal(tours.length, 13);
     const added = {
-      ...newTour(11),
+      ...newTour(tours.length),
       provinceId: "bangkok",
       kind: "bangkok",
       name: ["Hills", "ภูเขา"],
@@ -168,7 +186,7 @@ test(
     );
     await write(2, [...tours, added]);
     const published = await getPublicConfig();
-    assert.equal(published.tours[11].name[0], "Hills");
+    assert.equal(published.tours[added.id].name[0], "Hills");
     assert.equal(published.tours[0].place[0], "Ayutthaya");
     assert.equal(published.emailLive, false);
     const owner = randomUUID(),
@@ -176,13 +194,37 @@ test(
         date: "2098-05-03",
         slot: "morning",
         count: 2,
-        trip: 11,
+        trip: added.id,
         extra: false,
         service: "private",
       };
     await assert.rejects(reservations.quote(owner, { ...choice, count: 3 }), {
       code: "CAPACITY",
     });
+    for (const [trip, slot] of [
+      [11, "ten-thirty"],
+      [12, "last"],
+    ]) {
+      const short = await reservations.quote(owner, { ...choice, trip, slot });
+      assert.equal(short.total, 1200);
+      assert.equal(short.discountAmount, 0);
+      assert.equal(short.meetTime, "10:30");
+      assert.equal(short.returnTime, "17:30");
+    }
+    const closed = await reservations.quote(owner, {
+      ...choice,
+      trip: 12,
+      slot: "ten-thirty",
+    });
+    assert.equal(closed.status, "CLOSED");
+    assert.equal(closed.quoteId, undefined);
+    const market = await reservations.quote(owner, {
+      ...choice,
+      trip: 0,
+      planId: "ayothaya-market",
+    });
+    assert.match(market.planName[1], /ตลาดน้ำอโยธยา/);
+    assert.equal(market.returnTime, "16:00");
     const initial = await reservations.quote(owner, choice);
     assert.equal(initial.total, 2500);
     assert.equal(initial.meetTime, "05:30");
@@ -214,7 +256,7 @@ test(
     assert.equal(booked.total, 2500);
     const batch = await reservations.availabilityBatch({
       ...choice,
-      trips: [11, 0, 1, 2],
+      trips: [added.id, 0, 1, 2],
     });
     assert.ok(batch.rows.length === 4 && batch.rows.every((r) => !r.available));
     await assert.rejects(write(4, tours), /INVALID/);
@@ -224,8 +266,8 @@ test(
       reason: "Restore legacy view",
     });
     const after = await settings();
-    assert.equal(after.tours[11].archived, true);
-    assert.equal(after.tours[11].active, false);
+    assert.equal(after.tours[added.id].archived, true);
+    assert.equal(after.tours[added.id].active, false);
     assert.equal((await reservations.quote(owner, choice)).status, "CLOSED");
     assert.equal(
       (await reservations.rows({ ref: booked.ref }))[0].tourName[0],

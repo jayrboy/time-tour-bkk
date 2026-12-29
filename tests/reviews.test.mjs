@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 
 test(
-  "reviews require a completed guest booking, strip photo metadata, cap storage and publish public fields only",
+  "verified and email reviews protect private fields, deduplicate and share photo limits",
   { skip: !process.env.REVIEW_TEST_URI },
   async (t) => {
     const uri = new URL(process.env.REVIEW_TEST_URI);
@@ -129,7 +129,9 @@ test(
       "id",
       "stars",
       "trip",
+      "verified",
     ]);
+    assert.equal(item.verified, true);
     assert.equal(item.hasPhoto, true);
     assert.equal(item.comment, "Great trip!");
     const read = (id) =>
@@ -164,5 +166,100 @@ test(
       201,
     );
     assert.equal((await get()).average, 4);
+    // Legacy records predate the verified flag and always had a completed trip.
+    await db
+      .collection("reviews")
+      .updateOne({ id: item.id }, { $unset: { verified: "" } });
+    assert.equal(
+      (await get()).items.find((r) => r.id === item.id).verified,
+      true,
+    );
+
+    const email = "visitor@example.com";
+    const publicForm = (extra = {}) => {
+      const body = form({ email, trip: "0" });
+      body.delete("ref");
+      for (const [key, value] of Object.entries(extra)) body.set(key, value);
+      return body;
+    };
+    assert.equal((await eligible("")).error, "INELIGIBLE");
+    assert.equal((await post("", publicForm({ photo }))).status, 507);
+    const oversized = new File([new Uint8Array(4 * 1024 * 1024)], "huge.jpg");
+    assert.equal(
+      (await post("", publicForm({ photo: oversized }))).status,
+      413,
+    );
+    await budget.updateOne(
+      { _id: "reviewPhotos" },
+      { $set: { bytes: saved.bytes } },
+    );
+    for (const invalid of [
+      { email: "invalid" },
+      { trip: "" },
+      { trip: "10000" },
+      { stars: "6" },
+      { consent: "false" },
+      { comment: email },
+      { verified: "true" },
+      { ref: refs[0] },
+      { photo: fake },
+    ])
+      assert.equal((await post("", publicForm(invalid))).status, 400);
+    const repeatedField = publicForm();
+    repeatedField.append("email", "another@example.com");
+    assert.equal((await post("", repeatedField)).status, 400);
+    // Allow the rate-limit window to roll over once during this test.
+    let requestStatus;
+    for (let i = 0; i < 13 && requestStatus !== 429; i++)
+      requestStatus = (await post("", publicForm({ stars: "0" }))).status;
+    assert.equal(requestStatus, 429);
+    await limits.deleteMany({});
+    const attempts = await Promise.all([
+      post("", publicForm({ email: " VISITOR@EXAMPLE.COM ", photo })),
+      post(stranger, publicForm({ photo })),
+    ]);
+    assert.deepEqual(attempts.map((r) => r.status).sort(), [201, 409]);
+    assert.equal((await post(guest, publicForm())).status, 409);
+    assert.equal((await post("", publicForm({ trip: "1" }))).status, 201);
+    const publicFeed = await get();
+    assert.equal(publicFeed.total, 4);
+    const publicItems = publicFeed.items.filter((r) => !r.verified);
+    assert.equal(publicItems.length, 2);
+    const withPhoto = publicItems.find((r) => r.hasPhoto);
+    assert.equal(withPhoto.trip, 0);
+    assert.equal((await read(withPhoto.id)).status, 200);
+    assert.deepEqual(Object.keys(withPhoto).sort(), Object.keys(item).sort());
+    assert.equal((await budget.findOne({ _id: "reviewPhotos" })).count, 2);
+    const stored = await db
+      .collection("reviews")
+      .find({ verified: false })
+      .toArray();
+    assert.notEqual(stored[0]._id, stored[1]._id);
+    const logs = await db
+      .collection("auditLogs")
+      .find({ action: "review.publish" })
+      .toArray();
+    assert.equal(logs.length, 4);
+    assert.ok(
+      logs.some((log) => log.target === withPhoto.id && log.actor === "guest"),
+    );
+    assert.doesNotMatch(
+      JSON.stringify([publicFeed, stored, logs]),
+      /visitor@example\.com/i,
+    );
+    assert.equal(JSON.stringify(publicFeed).includes(stored[0]._id), false);
+    const { defaults } = await import("../app/server/settings.ts");
+    const values = structuredClone(defaults);
+    values.tours[0].active = false;
+    values.tours[1].archived = true;
+    await db.collection("configVersions").insertOne({ _id: 2, values });
+    for (const trip of ["0", "1"]) {
+      const denied = await post(
+        "",
+        publicForm({ trip, email: "later@example.com" }),
+      );
+      assert.equal(denied.status, 400);
+      assert.equal((await denied.json()).error, "UNAVAILABLE");
+    }
   },
 );

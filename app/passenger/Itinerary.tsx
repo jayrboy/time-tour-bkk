@@ -1,11 +1,13 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { Map as LMap, Marker } from "leaflet";
+import Image from "next/image";
 import type { Pickup } from "../master-data";
 import { Button, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import { ExternalLink, List, Map as MapIcon } from "lucide-react";
 import {
   itinerary,
   mapURL,
+  rowTimes,
   tr,
   type Choice,
   type Quote,
@@ -193,6 +195,7 @@ export default function Itinerary({
   const [selected, setSelected] = useState(-1);
   const [mode, setMode] = useState("list");
   if (!stops.length) return null;
+  const { meetTime, returnTime } = rowTimes(slot, tour);
   return (
     <section className="tt-itinerary">
       <div className="tt-row">
@@ -216,6 +219,17 @@ export default function Itinerary({
           </ToggleButton>
         </ToggleButtonGroup>
       </div>
+      {stops.some((s) => s.visitMinutes) && (
+        <p className="tt-timetable-note">
+          <strong>
+            {meetTime}–{returnTime}
+          </strong>{" "}
+          {t(
+            "Estimated schedule including pickup, lunch break and return. Times may vary with traffic.",
+            "กำหนดการโดยประมาณ รวมเวลารับ พักกลางวัน และส่งกลับ เวลาอาจเปลี่ยนตามสภาพจราจร",
+          )}
+        </p>
+      )}
       <div className={"tt-schedule tt-show-" + mode}>
         <ol>
           {stops.map((stop, i) => (
@@ -233,8 +247,17 @@ export default function Itinerary({
                 <div>
                   {stop.time && <time>{stop.time}</time>}
                   <strong>{stop.name}</strong>
-                  {stop.description && <p>{stop.description}</p>}
+                  {stop.description && (
+                    <p>
+                      {stop.visitMinutes &&
+                        `${stop.visitMinutes} ${t("min", "นาที")} · `}
+                      {stop.description}
+                    </p>
+                  )}
                 </div>
+                {stop.image && (
+                  <Image src={stop.image} alt="" width={58} height={68} />
+                )}
               </button>
             </li>
           ))}

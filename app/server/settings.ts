@@ -9,7 +9,7 @@ import {
   masterValidation,
 } from "../master-data";
 import { usdDisplay } from "./currency";
-import { trips } from "../trips";
+import { marketGallery, marketPlan, trips } from "../trips";
 import {
   normalizeTour,
   tourImagePattern,
@@ -76,7 +76,7 @@ const tour = z
     departures: z
       .array(z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/))
       .min(2)
-      .max(5),
+      .max(7),
     durationMinutes: z.int().min(60).max(1200),
     maxPassengers: z.int().min(1).max(4),
     baseFare: price.refine((n) => n >= 0.01).nullable(),
@@ -147,6 +147,7 @@ export const defaults: Values = {
 };
 type Revision = {
   _id: number;
+  catalogVersion?: number;
   values: Values;
   reason: string;
   actor: string;
@@ -155,6 +156,7 @@ type Revision = {
 };
 const initial: Revision = {
   _id: 1,
+  catalogVersion: 2,
   values: defaults,
   actor: "system",
   reason: environment,
@@ -164,22 +166,56 @@ const initial: Revision = {
 const versions = db.collection<Revision>("configVersions");
 const drafts = db.collection<{
   _id: string;
+  catalogVersion?: number;
   version: number;
   patch: Partial<Values>;
   reason: string;
 }>("drafts");
+// Enrich pre-expansion revisions on read, without replacing a published tour
+// ID or bringing back an image/plan the admin subsequently removed.
+function readCatalog(values: Partial<Values>, version = 1) {
+  const tours = values.tours?.map(normalizeTour);
+  const provinces = values.provinces?.slice();
+  if (version < 2) {
+    const province = defaultProvinces.find((p) => p.id === "nonthaburi")!;
+    if (provinces && !provinces.some((p) => p.id === province.id))
+      provinces.push(province);
+    if (tours) {
+      const start = 11;
+      tours.push(...defaults.tours.slice(tours.length, start));
+      for (const seed of defaults.tours.slice(start)) {
+        if (
+          tours.length >= 100 ||
+          tours.some((row) => row.image === seed.image)
+        )
+          continue;
+        tours.push({ ...seed, id: tours.length, order: tours.length });
+      }
+      const first = tours[0];
+      if (first?.provinceId === "ayutthaya") {
+        if (
+          first.plans.length < 4 &&
+          !first.plans.some((p) => p.id === marketPlan.id)
+        )
+          first.plans = [...first.plans, marketPlan];
+        first.gallery = [
+          ...new Set([...first.gallery, ...marketGallery]),
+        ].slice(0, 6);
+      }
+    }
+  }
+  return { tours, provinces };
+}
 function readRevision(row: Revision): Revision {
+  const { tours, provinces } = readCatalog(row.values, row.catalogVersion);
   return {
     ...row,
     values: {
       ...defaults,
       ...row.values,
-      provinces: row.values.provinces ?? defaultProvinces,
+      provinces: provinces ?? defaultProvinces,
       pickups: row.values.pickups ?? defaultPickups,
-      tours: [
-        ...row.values.tours.map(normalizeTour),
-        ...defaults.tours.slice(row.values.tours.length),
-      ],
+      tours: tours ?? defaults.tours,
     },
   };
 }
@@ -265,8 +301,11 @@ export const allowed = (role: string) =>
   );
 export async function draftFor(id: string) {
   const draft = await drafts.findOne({ _id: id });
-  if (draft?.patch.tours)
-    draft.patch.tours = draft.patch.tours.map(normalizeTour);
+  if (draft) {
+    const { tours, provinces } = readCatalog(draft.patch, draft.catalogVersion);
+    if (tours) draft.patch.tours = tours;
+    if (provinces) draft.patch.provinces = provinces;
+  }
   return draft;
 }
 function validate(data: unknown) {
@@ -366,7 +405,7 @@ export async function saveRevision(
   if (action === "draft") {
     await drafts.replaceOne(
       { _id: user.id },
-      { version: input.version, patch, reason },
+      { version: input.version, catalogVersion: 2, patch, reason },
       { upsert: true },
     );
     return { version: active._id, changes };
@@ -374,6 +413,7 @@ export async function saveRevision(
   try {
     await versions.insertOne({
       _id: active._id + 1,
+      catalogVersion: 2,
       values,
       actor: user.id,
       reason,

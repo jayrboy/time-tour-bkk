@@ -16,6 +16,7 @@ export const defaultProvinces: MasterItem[] = [
   ["nakhon-pathom", "Nakhon Pathom", "นครปฐม"],
   ["chachoengsao", "Chachoengsao", "ฉะเชิงเทรา"],
   ["samut-prakan", "Samut Prakan", "สมุทรปราการ"],
+  ["nonthaburi", "Nonthaburi", "นนทบุรี"],
 ].map(([id, en, th]) => ({ id, name: [en, th], active: true }));
 export const defaultPickups: Pickup[] = [
   {

@@ -56,11 +56,24 @@ try {
     if (Date.now() > timeout) throw Error("No primary elected");
     await delay(100);
   }
+  const testUri = uri + "?replicaSet=ttbTest";
   const suite = spawn(
     process.execPath,
-    ["--import", "tsx", "--test", "tests/booking.test.mjs"],
+    [
+      "--import",
+      "tsx",
+      "--test",
+      "tests/booking.test.mjs",
+      "tests/catalog.test.mjs",
+      "tests/reviews.test.mjs",
+    ],
     {
-      env: { ...process.env, BOOKING_TEST_URI: uri + "?replicaSet=ttbTest" },
+      env: {
+        ...process.env,
+        BOOKING_TEST_URI: testUri,
+        PLATFORM_TEST_URI: testUri,
+        REVIEW_TEST_URI: testUri,
+      },
       stdio: "inherit",
       windowsHide: true,
     },

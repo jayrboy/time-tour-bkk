@@ -22,11 +22,14 @@ const booking = {
   tourName: ["A visit to Ayutthaya", "ทริปอยุธยา"],
 };
 const comment = "Great day out with the family";
+const email = "visitor@example.com";
+const publicComment = "Loved the temples";
 const path = "/api/reviews";
 try {
   const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
   page.setDefaultTimeout(12000);
   let submissions = 0;
+  let hasBooking = true;
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/*", (route) => {
@@ -39,7 +42,7 @@ try {
     if (url.pathname === "/api/trips") {
       const payload = req.postDataJSON();
       if (payload.action === "list")
-        return route.fulfill({ json: { rows: [booking] } });
+        return route.fulfill({ json: { rows: hasBooking ? [booking] : [] } });
       const free = { available: true, status: "OK", date: payload.date };
       return route.fulfill({
         json: payload.trips ? { rows: payload.trips.map(() => free) } : free,
@@ -48,7 +51,9 @@ try {
     if (url.pathname === path + "/sample")
       return route.fulfill({ contentType: "image/jpeg", body: photo });
     if (url.pathname === "/api/notifications")
-      return route.fulfill({ json: { items: [], refs: [booking.ref] } });
+      return route.fulfill({
+        json: { items: [], refs: hasBooking ? [booking.ref] : [] },
+      });
     if (url.pathname !== path)
       return route.fulfill({
         json: { items: [], refs: [], unread: false, chat: false },
@@ -60,12 +65,26 @@ try {
             ? [
                 {
                   id: "sample",
+                  verified: true,
                   trip: 0,
                   comment,
                   stars: 4,
                   hasPhoto: true,
                   createdAt: new Date().toISOString(),
                 },
+                ...(submissions > 1
+                  ? [
+                      {
+                        id: "guest",
+                        verified: false,
+                        trip: 0,
+                        comment: publicComment,
+                        stars: 4,
+                        hasPhoto: false,
+                        createdAt: new Date().toISOString(),
+                      },
+                    ]
+                  : []),
               ]
             : [],
           average: submissions ? 4 : 0,
@@ -82,15 +101,18 @@ try {
     }
     const body = req.postDataBuffer().toString("latin1");
     for (const [key, value] of Object.entries({
-      ref: booking.ref,
+      ...(hasBooking ? { ref: booking.ref } : { email, trip: "0" }),
       stars: 4,
-      comment,
+      comment: hasBooking ? comment : publicComment,
       consent: true,
     })) {
       if (!body.includes('name="' + key + '"\r\n\r\n' + value))
         errors.push("Missing " + key);
     }
-    if (!body.includes('name="photo"')) errors.push("Missing review upload");
+    if (hasBooking && !body.includes('name="photo"'))
+      errors.push("Missing review upload");
+    if (body.includes(hasBooking ? 'name="email"' : 'name="ref"'))
+      errors.push("Unexpected reviewer identifier");
     submissions++;
     return route.fulfill({ status: 201, json: { ok: true } });
   });
@@ -101,6 +123,10 @@ try {
   await submit.waitFor();
   assert.equal(await submit.isDisabled(), true);
   await dialog.getByText("No reviews yet").waitFor();
+  await dialog
+    .getByText(/A visit to Ayutthaya/)
+    .first()
+    .waitFor();
   assert.ok(
     await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
   );
@@ -125,15 +151,43 @@ try {
   await dialog.getByText(comment, { exact: true }).waitFor();
   await dialog.getByAltText(/Traveller photo/).waitFor();
   assert.equal(submissions, 1);
-  assert.equal(await submit.count(), 0);
+  await dialog.getByRole("textbox", { name: /Email/ }).waitFor();
+  assert.equal(await submit.isDisabled(), true);
+  hasBooking = false;
+  await page.goto(new URL("/en", root).href);
+  await page.getByRole("button", { name: "Reviews", exact: true }).click();
+  await dialog.getByText(/No booking needed/).waitFor();
+  await dialog.getByRole("combobox", { name: /Choose a tour/ }).click();
+  await page.getByRole("option", { name: /Ayutthaya/ }).click();
+  await dialog.getByText("4 stars", { exact: true }).locator("..").click();
+  await dialog
+    .getByRole("textbox", { name: /How was your trip/ })
+    .fill(publicComment);
+  await dialog.getByRole("checkbox", { name: /I agree/ }).check();
+  assert.equal(await submit.isDisabled(), true);
+  const address = dialog.getByRole("textbox", { name: /Email/ });
+  await address.fill("invalid-address");
+  await submit.click();
+  assert.equal(submissions, 1);
+  await address.fill(email);
+  await submit.click();
+  await dialog.getByText(publicComment, { exact: true }).waitFor();
+  await dialog.getByText(/Guest review/).waitFor();
+  assert.equal(await address.inputValue(), "");
+  assert.equal(submissions, 2);
+  assert.ok(
+    await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+  );
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto(new URL("/th", root).href);
   await page.getByRole("button", { name: "รีวิว", exact: true }).click();
   await dialog.getByText(/ยืนยันการเดินทางแล้ว/).waitFor();
+  await dialog.getByText(/รีวิวทั่วไป/).waitFor();
+  assert.equal(await dialog.getByText(email).count(), 0);
   assert.equal(await dialog.getByText(booking.ref).count(), 0);
   assert.deepEqual(errors, []);
   console.log(
-    "Mock reviews passed: eligibility, consent, rating, photo preview, publication and TH/EN feed.",
+    "Mock reviews passed: completed trips, visitors by email, consent, rating, photo preview, publication and TH/EN feed.",
   );
 } finally {
   await browser.close();

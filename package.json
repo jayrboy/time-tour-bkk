@@ -17,6 +17,7 @@
     "test:qr": "node tests/qr-browser.mjs",
     "test:master": "node tests/master-browser.mjs",
     "test:tours": "node tests/admin-tours-browser.mjs && node tests/passenger-tours-browser.mjs",
+    "test:short-tours": "node tests/short-tours-browser.mjs",
     "test:email": "node tests/email-browser.mjs",
     "test:reviews": "node tests/reviews-browser.mjs",
     "test:access": "node tests/admin-access-browser.mjs",

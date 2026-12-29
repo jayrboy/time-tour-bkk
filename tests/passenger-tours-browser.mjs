@@ -219,6 +219,16 @@ try {
             ? [payload.pickupAddress, payload.pickupAddress]
             : ["River pier", "ท่าเรือ"],
         pickupPoint: [13.71, 100.51],
+        ...(payload.trip === 1
+          ? {
+              baseFare: 700,
+              pickupFee: 0,
+              subtotal: 700,
+              discountPercent: 0,
+              discountAmount: 0,
+              total: 700,
+            }
+          : {}),
         ...(payload.trip === 2
           ? {
               meetTime: "09:30",
@@ -236,7 +246,11 @@ try {
       return route.fulfill({ json: latestQuote });
     }
     if (payload.action === "book") {
-      const row = { ...latestQuote, ref: "TTB-NEW123" };
+      const row = {
+        ...latestQuote,
+        ref: "TTB-NEW123",
+        pickupPaymentPercent: 50,
+      };
       sessionRows = [row];
       return route.fulfill({ json: { row } });
     }
@@ -385,14 +399,31 @@ try {
   assert.equal(await pickupField.isDisabled(), true);
   assert.equal(await page.locator(".tt-hours b").count(), 1);
   assert.match(await page.locator(".tt-total").innerText(), /THB 700/);
+  const bags = page.getByRole("combobox", { name: /Large suitcases/ });
+  assert.equal(await bags.inputValue(), "0");
+  assert.equal(await bags.locator("option").count(), 3);
+  await bags.selectOption("2");
   await page.getByRole("button", { name: "Check price" }).click();
   await page.getByText(/Enter your Bangkok hotel/).waitFor();
   assert.equal(quotes.length, 1);
+  await page.locator("#tt-hotel-address").fill("Airport test hotel");
+  await page.getByRole("button", { name: "Check price" }).click();
+  await page.getByRole("button", { name: "Go to booking" }).click();
+  assert.equal(quotes.at(-1).largeBags, 2);
+  assert.match(
+    await page.locator("#tt-checkout").innerText(),
+    /Large suitcases 2/,
+  );
+  assert.match(
+    await page.locator("#tt-checkout").innerText(),
+    /Pay 50% when your driver picks you up\s+THB 350/,
+  );
   await close();
   await currency.selectOption("USD");
   await cards.nth(3).getByRole("button").click();
   const days = page.getByRole("combobox", { name: "Number of days" });
   assert.equal(await days.inputValue(), "2");
+  assert.equal(await bags.count(), 0);
   assert.equal(await days.locator("option[value='1']").count(), 0);
   await days.selectOption("3");
   await page
@@ -408,6 +439,7 @@ try {
   await page.getByRole("button", { name: "Go to booking" }).click();
   const body = quotes.at(-1);
   assert.equal(body.days, 3);
+  assert.ok(!("largeBags" in body));
   assert.equal(body.planId, "option-b");
   assert.equal(body.pickupAddress, "Test Hotel Bangkok");
   assert.equal(body.extra, false);
@@ -423,6 +455,10 @@ try {
     .getByText(/Your car is ready for TTB-NEW123/)
     .waitFor();
   assert.equal(await page.locator(".tt-receipt a[href^='tel:']").count(), 2);
+  assert.match(
+    await page.locator(".tt-receipt").innerText(),
+    /Pay 50% when your driver picks you up\s+THB 4,500/,
+  );
   await close();
   await notifications.click();
   assert.equal(await page.getByRole("dialog").locator("form").count(), 0);

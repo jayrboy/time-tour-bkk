@@ -7,6 +7,7 @@ import {
   Button,
   Checkbox,
   FormControlLabel,
+  ListSubheader,
   MenuItem,
   Rating,
   TextField,
@@ -23,6 +24,7 @@ type Feed = {
   items: {
     id: string;
     trip: number;
+    verified: boolean;
     stars: number;
     comment: string;
     createdAt: string;
@@ -96,7 +98,8 @@ function ReviewPanel({
   const [revision, refresh] = useState(0);
   const [problem, setProblem] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [ref, setRef] = useState("");
+  const [target, setTarget] = useState("");
+  const [email, setEmail] = useState("");
   const [stars, setStars] = useState<number | null>(null);
   const [comment, setComment] = useState("");
   const [file, setFile] = useState<File>();
@@ -126,10 +129,26 @@ function ReviewPanel({
   }, [refs, revision]);
 
   const options = bookings.filter((b) => eligible.includes(b.ref));
-  const selected = options.find((b) => b.ref === ref) ?? options.at(-1);
+  const activeTours = tours
+    .filter((tour) => tour.active && !tour.archived)
+    .sort((a, b) => a.order - b.order);
+  const selected = target
+    ? options.find((b) => b.ref === target)
+    : !email
+      ? options.at(-1)
+      : undefined;
+  const tour = activeTours.find((item) => String(item.id) === target);
   const ready =
-    !!selected && !!stars && !!comment.trim() && consent && !posting;
+    !!(selected || (tour && email.trim())) &&
+    !!stars &&
+    !!comment.trim() &&
+    consent &&
+    !posting;
   const errors: Record<string, string> = {
+    INVALID: t(
+      "Check your email, tour and review details.",
+      "โปรดตรวจสอบอีเมล ทัวร์ และข้อมูลรีวิว",
+    ),
     PHOTO: t(
       "Choose a single JPG, PNG or WebP photo up to 3 MB.",
       "ใช้ภาพ JPG, PNG หรือ WebP 1 รูป ขนาดไม่เกิน 3 MB",
@@ -139,8 +158,12 @@ function ReviewPanel({
       "โปรดลบข้อมูลส่วนตัว ลิงก์ และเลขจอง",
     ),
     INELIGIBLE: t(
-      "Only completed trips can be reviewed. Check My trips.",
-      "รีวิวได้หลังจบทริปเท่านั้น โปรดตรวจสอบการจองของฉัน",
+      "This booking is unavailable. Choose a tour to review by email.",
+      "ไม่พบการจองที่ใช้รีวิวได้ เลือกทัวร์เพื่อรีวิวด้วยอีเมล",
+    ),
+    UNAVAILABLE: t(
+      "This tour is no longer available. Please choose another tour.",
+      "ทัวร์นี้ปิดรับรีวิวแล้ว โปรดเลือกทัวร์อื่น",
     ),
     REVIEWED: t("This trip has already been reviewed.", "ทริปนี้ได้รับรีวิวแล้ว"),
     STORAGE: t(
@@ -151,13 +174,17 @@ function ReviewPanel({
   };
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!ready || !selected) return;
+    if (!ready) return;
     setPosting(true);
     setError("");
     setSent(false);
     try {
       const body = new FormData();
-      body.set("ref", selected.ref);
+      if (selected) body.set("ref", selected.ref);
+      else {
+        body.set("email", email.trim());
+        body.set("trip", target);
+      }
       body.set("stars", String(stars));
       body.set("comment", comment.trim());
       body.set("consent", String(consent));
@@ -172,8 +199,10 @@ function ReviewPanel({
         setError(error ?? "OFFLINE");
         return;
       }
-      setEligible((items) => items.filter((id) => id !== selected.ref));
-      setRef("");
+      if (selected)
+        setEligible((items) => items.filter((id) => id !== selected.ref));
+      setTarget("");
+      setEmail("");
       setStars(null);
       setComment("");
       setConsent(false);
@@ -256,26 +285,60 @@ function ReviewPanel({
       <div className={styles.layout}>
         <aside className={styles.panel}>
           <h3>{t("Share your experience", "เขียนรีวิว")}</h3>
-          {selected ? (
+          {options.length || activeTours.length ? (
             <form onSubmit={submit} className={styles.form}>
               <TextField
-                label={t("Completed trip", "ทริปที่เดินทางแล้ว")}
+                label={t("Choose a tour", "เลือกทัวร์")}
                 select
-                value={selected.ref}
+                required
+                value={selected?.ref ?? tour?.id.toString() ?? ""}
                 disabled={posting}
                 onChange={(e) => {
-                  setRef(e.target.value);
+                  setTarget(e.target.value);
+                  if (options.some((b) => b.ref === e.target.value))
+                    setEmail("");
                   setConsent(false);
                   setError("");
                 }}
               >
+                {!!options.length && (
+                  <ListSubheader>
+                    {t("My completed trips", "ทริปที่เดินทางแล้ว")}
+                  </ListSubheader>
+                )}
                 {options.map((b) => (
                   <MenuItem key={b.ref} value={b.ref}>
                     {b.tourName?.[lang] || tourName(b.trip)} ·{" "}
                     {calendarDate(b.date, lang)}
                   </MenuItem>
                 ))}
+                {!!options.length && !!activeTours.length && (
+                  <ListSubheader>
+                    {t("Review by email", "รีวิวด้วยอีเมล")}
+                  </ListSubheader>
+                )}
+                {activeTours.map((item) => (
+                  <MenuItem key={item.id} value={String(item.id)}>
+                    {tourName(item.id)}
+                  </MenuItem>
+                ))}
               </TextField>
+              {!selected && (
+                <TextField
+                  label={t("Email", "อีเมล")}
+                  type="email"
+                  autoComplete="email"
+                  required
+                  disabled={posting}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  slotProps={{ htmlInput: { maxLength: 254 } }}
+                  helperText={t(
+                    "No booking needed. One review per email per tour. Your email stays private.",
+                    "ไม่ต้องมีรายการจอง รีวิวได้ทัวร์ละ 1 ครั้งต่ออีเมล ระบบจะไม่แสดงอีเมลของคุณ",
+                  )}
+                />
+              )}
               <div>
                 <strong>{t("Your rating", "ให้คะแนน")}</strong>
                 <Rating
@@ -385,8 +448,8 @@ function ReviewPanel({
           ) : (
             <p>
               {t(
-                "After your trip ends, open this page with your booking to leave one review per trip.",
-                "เมื่อจบทริปแล้ว เปิดหน้านี้จากอุปกรณ์ที่มีรายการจองเพื่อเขียนรีวิวได้ทริปละหนึ่งครั้ง",
+                "No tours are currently available for review.",
+                "ยังไม่มีทัวร์ที่เปิดรับรีวิว",
               )}
             </p>
           )}
@@ -417,7 +480,13 @@ function ReviewPanel({
                 />
               </div>
               <small>
-                {t("Verified trip", "ยืนยันการเดินทางแล้ว")} ·{" "}
+                {item.verified
+                  ? t("Verified trip", "ยืนยันการเดินทางแล้ว")
+                  : t(
+                      "Guest review · Booking not verified",
+                      "รีวิวทั่วไป · ไม่ได้ยืนยันการจอง",
+                    )}{" "}
+                ·{" "}
                 {new Date(item.createdAt).toLocaleDateString(
                   lang ? "th-TH" : "en-GB",
                   {

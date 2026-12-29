@@ -88,6 +88,61 @@ test("five morning slots cover 8.5 hours including pickup and return", () => {
   assert.equal(next("08:45").slot, "last");
   assert.equal(next("09:15").minDate, "2027-01-16");
 });
+test("short charters have distinct windows, 7 hours and no discount even for multiple days", () => {
+  const island = normalizeTour({}, 11);
+  const city = normalizeTour({}, 12);
+  for (const [tour, start, slots] of [
+    [island, "07:30", 7],
+    [city, "08:30", 5],
+  ]) {
+    const times = tourSlots(tour).map((slot) => rowTimes(slot, tour));
+    assert.equal(times.length, slots);
+    assert.equal(times[0].meetTime, start);
+    assert.equal(times.at(-1).meetTime, "10:30");
+    assert.equal(times.at(-1).returnTime, "17:30");
+    assert.equal(preview(settings, false, tour, 2).total, 2400);
+    assert.equal(preview(settings, false, tour).discountPercent, 0);
+    assert.equal(
+      firstDeparture(new Date("2027-01-15T10:14:00+07:00"), tour).slot,
+      tourSlots(tour).at(-1),
+    );
+    assert.equal(
+      firstDeparture(new Date("2027-01-15T10:15:00+07:00"), tour).minDate,
+      "2027-01-16",
+    );
+  }
+});
+
+test("Ayothaya market plan adjusts to pickup and reserves the return journey", () => {
+  const tour = normalizeTour({}, 0);
+  const option = { planId: "ayothaya-market", slot: "last", extra: false };
+  const stops = itinerary(tour, option, 1);
+  assert.deepEqual(
+    stops.map((s) => s.time),
+    [
+      "09:30",
+      "11:00–11:45",
+      "12:15–14:00",
+      "14:25–15:10",
+      "15:30–16:15",
+      "18:00",
+    ],
+  );
+  assert.match(stops[1].name, /หลวงพ่อโต/);
+  assert.match(stops[2].name, /ตลาดน้ำ/);
+  const hotel = itinerary(
+    tour,
+    { ...option, pickupId: "hotel", slot: "morning" },
+    0,
+  );
+  assert.equal(hotel[1].time, "10:15–12:00");
+  assert.equal(hotel.at(-1).time, "13:30–14:15");
+  assert.equal(
+    itinerary(tour, { ...option, planId: undefined }, 0)[1].time,
+    "",
+  );
+});
+
 test("alternate routes use their own points and exclude private hotel addresses", () => {
   const tour = normalizeTour({}, 0);
   const plan = tour.plans[0];

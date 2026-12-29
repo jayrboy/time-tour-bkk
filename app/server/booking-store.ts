@@ -3,6 +3,7 @@ import type { Db, Collection, ClientSession, Filter } from "mongodb";
 import { z } from "zod";
 import { isDeepStrictEqual } from "node:util";
 import { defaultPickups, pickupIdFor } from "../master-data";
+import { pickupPaymentPercent } from "../fares";
 import { tourRates, tourSlots, tourTimes } from "../tour-catalog";
 import {
   amounts,
@@ -73,6 +74,7 @@ type Booking = Selection &
     notificationLocale: "en-GB" | "th-TH";
     status: "CONFIRMED" | "CANCELLED";
     payment: "UNPAID";
+    pickupPaymentPercent?: number;
     emailVerifiedAt?: Date;
     price: Money;
     extraRate: number;
@@ -157,9 +159,13 @@ function itinerary(policy: BookingPolicy, choice: Selection) {
     ]),
   };
 }
-const conditions = [
+const legacyConditions = [
   "Payment pending. Contact the team for payment, changes or cancellation. Expressway and tollway fees, parking, meals and admission are excluded.",
   "ยังไม่ได้ชำระเงิน ติดต่อทีมงานเรื่องชำระเงิน เลื่อน หรือยกเลิก ไม่รวมค่าทางด่วน ค่ามอเตอร์เวย์และโทลล์เวย์ ค่าจอดรถ ค่าอาหารและค่าเข้าชม",
+];
+const conditions = [
+  `Pay ${pickupPaymentPercent}% of the total when your driver picks you up. Expressway and tollway fees, parking, meals and admission are excluded.`,
+  `ชำระ ${pickupPaymentPercent}% ของยอดสุทธิเมื่อคนขับมารับ ไม่รวมค่าทางด่วน ค่าโทลล์เวย์ ค่าจอดรถ ค่าอาหารและค่าเข้าชม`,
 ];
 const duplicate = (error: unknown) =>
   (error as { code?: number })?.code === 11000;
@@ -320,7 +326,7 @@ export class BookingStore {
         createdAt: old.createdAt,
         updatedAt: old.createdAt,
         vehicleId: "car1",
-        conditions,
+        conditions: legacyConditions,
       };
       if (active)
         row.events.push(event(row, "BOOKING_CONFIRMED", row.createdAt));
@@ -564,6 +570,9 @@ export class BookingStore {
     if (!policy.tours[choice.trip]) throw new BookingFault("INVALID", {}, 400);
     const tour = policy.tours[choice.trip];
     choice.days ??= tour.minDays ?? 1;
+    if (tour.kind === "airport") choice.largeBags ??= 0;
+    else if (choice.largeBags !== undefined)
+      throw new BookingFault("INVALID", {}, 400);
     const price = quotedPrice(policy, choice, channel);
     const pickupSnapshot = owner ? resolvePickup(policy, choice) : undefined;
     const { planName, itineraryHash } = itinerary(policy, choice);
@@ -575,6 +584,7 @@ export class BookingStore {
       ...schedule(choice, tour),
       ...pickupSnapshot,
       days: choice.days,
+      largeBags: choice.largeBags,
       planName,
       configVersion: policy.version,
     };
@@ -640,7 +650,11 @@ export class BookingStore {
     if (!quote || this.now() >= quote.expiresAt)
       throw new BookingFault("QUOTE_EXPIRED");
     const { choice, price, configVersion, extraRate, tourName } = quote;
-    if (Object.entries(choice).some(([k, v]) => k in fields && fields[k] !== v))
+    if (
+      keys.some(
+        (k) => k in fields && fields[k] !== choice[k as keyof Selection],
+      )
+    )
       throw new BookingFault("INVALID", {}, 400);
     const current = await this.policy();
     const tour = current.tours[choice.trip];
@@ -692,6 +706,7 @@ export class BookingStore {
       notificationLocale: locale,
       status: "CONFIRMED",
       payment: "UNPAID",
+      pickupPaymentPercent,
       price,
       extraRate,
       channel,
@@ -728,7 +743,8 @@ export class BookingStore {
   async departure(input: unknown, staffId: string) {
     const { trip, date, slot, closed } = run.parse(input);
     await this.ready();
-    if (!(await this.policy()).tours[trip])
+    const tour = (await this.policy()).tours[trip];
+    if (!tour || (closed && !tourSlots(tour).includes(slot)))
       throw new BookingFault("INVALID", {}, 400);
     const selector = {
       kind: "closure" as const,

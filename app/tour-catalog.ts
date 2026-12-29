@@ -1,6 +1,15 @@
 import { trips } from "./trips";
 import type { PricingConfig } from "./fares";
-export const allSlots = ["morning", "eight", "late", "nine", "last"] as const;
+// Slot keys are persisted in bookings. Their times come from each tour's schedule.
+export const allSlots = [
+  "morning",
+  "eight",
+  "late",
+  "nine",
+  "last",
+  "ten",
+  "ten-thirty",
+] as const;
 export type TourSlot = (typeof allSlots)[number];
 export type ItineraryPlan = {
   id: string;
@@ -109,7 +118,8 @@ export function clockTime(minutes: number) {
     .join(":");
 }
 export function tourSlots(tour?: TourClock): TourSlot[] {
-  return tour?.departures?.length === 5 ? [...allSlots] : ["morning", "late"];
+  const count = tour?.departures?.length ?? 2;
+  return count === 2 ? ["morning", "late"] : allSlots.slice(0, count);
 }
 
 // Leave 15 minutes after the latest return for the car to turn around.
@@ -144,11 +154,12 @@ export function tourRates(
     discountEnabled:
       (!tour?.kind || tour.kind === "province") &&
       tour?.provinceId !== "bangkok" &&
+      tour?.discount !== 0 &&
       (tour?.discount != null || config.discountEnabled),
   };
 }
 export const tourImagePattern =
-  /^(?:thailand|bangkok|sea|\/api\/covers\/(?:hua-hin|nakhon-nayok|ratchaburi|kanchanaburi|nakhon-pathom|chachoengsao|suvarnabhumi|bang-saen)|\/api\/tour-images\/[a-f0-9]{64})$/;
+  /^(?:thailand|bangkok|sea|\/api\/covers\/(?:hua-hin|nakhon-nayok|ratchaburi|kanchanaburi|nakhon-pathom|chachoengsao|suvarnabhumi|bang-saen|ko-kret|ancient-city|phanan-choeng|ayothaya-market)|\/api\/tour-images\/[a-f0-9]{64})$/;
 
 // Keep existing catalog and gallery references valid without rewriting saved tours.
 export function bundledCover(image: string) {
@@ -229,16 +240,16 @@ export function tourValidation(tour: CatalogTour): string[] | null {
       "กำหนดผู้โดยสาร 1–4 คนต่อคัน",
     ];
   if (!tour.departures.every((t) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t)))
-    return ["Enter both departure times.", "ระบุเวลาออกเดินทางทั้งสองรอบ"];
+    return ["Enter all departure times.", "ระบุเวลาออกเดินทางให้ครบทุกรอบ"];
   const minutes = tour.departures.map(toMinutes);
   if (
     minutes[0] < 45 ||
-    ![2, 5].includes(minutes.length) ||
+    ![2, 5, 7].includes(minutes.length) ||
     minutes.some((n, i) => i > 0 && n <= minutes[i - 1])
   )
     return [
-      "Depart from 00:45 onward, with the second trip later than the first.",
-      "เริ่มออกเดินทางได้ตั้งแต่ 00:45 น. และรอบที่สองต้องอยู่หลังรอบแรก",
+      "Enter 2, 5 or 7 departures in ascending order from 00:45 onward.",
+      "กรอกเวลา 2, 5 หรือ 7 รอบตามลำดับ เริ่มตั้งแต่ 00:45 น.",
     ];
   if (
     !Number.isInteger(tour.durationMinutes) ||

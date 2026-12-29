@@ -2,6 +2,8 @@ import type { Choice, Reply } from "../chat/types";
 import { defaultPickups, pickupIdFor, type Pickup } from "../master-data";
 import { tourTimes, tourSlots, type CatalogTour } from "../tour-catalog";
 import { calendarDate, duration, validDay } from "../passenger/model";
+import { pickupPaymentPercent } from "../fares";
+import { marketPlan } from "../trips";
 
 export const travelDate = calendarDate;
 
@@ -92,8 +94,16 @@ function parseChoice(
   now: Date,
 ) {
   const result = { ...input };
+  const market =
+    /ayothaya floating market|ตลาดน้ำอโยธยา|หลวงพ่อโต|วัดพนัญเชิง|luang pho to|wat phanan choeng/.test(
+      text,
+    );
+  const destination = text
+    .match(/koh? kret|เกาะเกร็ด|ancient city|muang boran|เมืองโบราณ/)?.[0]
+    ?.replace("koh kret", "ko kret");
   const alias =
     text.match(/suvarnabhumi|สุวรรณภูมิ|airport|สนามบิน/)?.[0] ??
+    destination ??
     text.match(/hua hin|หัวหิน|pattaya|พัทยา|bang saen|บางแสน|กรุงเทพ/)?.[0];
   const routes = tours
     .flatMap((tour, trip) => {
@@ -105,16 +115,23 @@ function parseChoice(
         ...(tour.plans ?? []).flatMap((p) => [...p.name, ...p.stops.flat()]),
       ];
       const matched = names.filter((s) => contains(text, s));
-      if (alias && tour.name.some((s) => s.toLowerCase().includes(alias)))
-        matched.push(alias);
+      if (market && tour.plans?.some((p) => p.id === marketPlan.id))
+        matched.push(marketPlan.id);
+      const named =
+        alias && tour.name.some((s) => s.toLowerCase().includes(alias));
+      if (named) matched.push(alias);
       if (!matched.length) return [];
       const airport =
         tour.kind === "airport" &&
         /suvarnabhumi|สุวรรณภูมิ|airport|สนามบิน/.test(text);
+      // Suvarnabhumi and Ancient City share a province. Prefer the explicit destination.
       return [
         {
           trip,
-          score: airport ? Infinity : Math.max(...matched.map((s) => s.length)),
+          score:
+            airport || (named && alias === destination)
+              ? Infinity
+              : Math.max(...matched.map((s) => s.length)),
         },
       ];
     })
@@ -123,10 +140,16 @@ function parseChoice(
     result.trip = routes[0].trip;
     delete result.planId;
     delete result.days;
+    delete result.largeBags;
   }
   const tour = tours[result.trip];
-  const plan = tour?.plans?.find((p) =>
-    [...p.name, ...p.stops.flat()].some((s) => contains(text, s)),
+  const plan = tour?.plans?.find(
+    (p) =>
+      (p.id === marketPlan.id &&
+        (market || /ตลาดน้ำ|floating market/.test(text))) ||
+      [...p.name, ...p.stops.flat()].some(
+        (s) => contains(text, s) && !tour.stops.flat().includes(s),
+      ),
   );
   if (plan) result.planId = plan.id;
   else if (/main plan|แผนหลัก/.test(text)) delete result.planId;
@@ -328,10 +351,16 @@ export async function answer(
       { choice: input },
     );
   const pickup = "Pickup · " + point.name[0];
-  const terms = airport
-    ? "One-way airport transfer. Enter your Bangkok hotel address on the booking form. Travel time depends on traffic."
-    : duration(tour, 0) +
-      " per day including hotel drop-off. Expressway tolls, tollway charges and parking are extra.";
+  const terms = [
+    airport
+      ? "One-way airport transfer. Enter your Bangkok hotel address and up to 2 large bags on the booking form. Travel time depends on traffic."
+      : duration(tour, 0) +
+        " per day including hotel drop-off. Expressway tolls, tollway charges and parking are extra.",
+    tour.description?.[0] && !airport ? tour.description[0] : "",
+    `Pay ${pickupPaymentPercent}% of the total at pickup.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
   if (
     /pickup (?:points|options)|where.*pick|จุดรับ.*(ไหน|อะไร)|รับที่ไหน/.test(text)
   )
@@ -344,7 +373,7 @@ export async function answer(
     )
   ) {
     if (
-      /itinerary|stops|map|visit|details|meet|tour|plan|days?|duration|hours?|pickup|included|tolls?|parking|airport|โปรแกรม|จุดรับ|แผนที่|ที่ไหน|เที่ยว|กี่วัน|ชั่วโมง|ค่าจอด|ทางด่วน|สนามบิน/.test(
+      /itinerary|stops|map|visit|details|meet|tour|plan|days?|duration|hours?|pickup|included|tolls?|parking|airport|payment|pay|bags?|luggage|tickets?|โปรแกรม|จุดรับ|แผนที่|ที่ไหน|เที่ยว|กี่วัน|ชั่วโมง|ค่าจอด|ทางด่วน|สนามบิน|จ่าย|ชำระ|กระเป๋า|ค่าตั๋ว/.test(
         text,
       ) ||
       selected.mentioned ||

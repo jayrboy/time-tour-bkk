@@ -22,7 +22,8 @@ test("catalog covers resolve to distinct landscape WebP files", async () => {
     const data = await readFile(new URL("../public" + path, import.meta.url));
     const { format, width, height } = await sharp(data).metadata();
     assert.equal(format, "webp");
-    assert.ok(width >= 960 && Math.abs(width / height - 16 / 9) < 0.01);
+    const ratio = slug === "ko-kret" ? 3 / 2 : 16 / 9;
+    assert.ok(width >= 960 && Math.abs(width / height - ratio) < 0.01);
     const pixels = await sharp(data).resize(80).raw().toBuffer();
     images.add(pixels.toString("base64"));
 
@@ -30,7 +31,24 @@ test("catalog covers resolve to distinct landscape WebP files", async () => {
     assert.equal(response.status, 308);
     assert.equal(response.headers.get("location"), path);
   }
-  assert.equal(images.size, 8);
+  assert.equal(images.size, 10);
+});
+
+test("new location photos include public credits and a portrait of Luang Pho To", async () => {
+  const credits = await readFile(
+    new URL("../public/covers/photo-credits.txt", import.meta.url),
+    "utf8",
+  );
+  for (const image of [...trips[0].gallery, trips[11].image, trips[12].image]) {
+    const slug = image.split("/").at(-1);
+    const path = photo({ image });
+    assert.equal((await cover(slug)).headers.get("location"), path);
+    assert.ok(credits.includes(slug + ".webp"));
+    const data = await readFile(new URL("../public" + path, import.meta.url));
+    const { width, height, format } = await sharp(data).metadata();
+    assert.equal(format, "webp");
+    assert.equal(height > width, slug === "phanan-choeng");
+  }
 });
 
 test("the original photos and uploaded replacements keep their URLs", () => {

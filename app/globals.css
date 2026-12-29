@@ -777,6 +777,20 @@
 .tt .tt-map-switch {
   display: none;
 }
+.tt-timetable-note {
+  font-size: 14px;
+  color: var(--green);
+  background: #eff6f2;
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+.tt-schedule .tt-plain img {
+  margin-left: auto;
+  flex: none;
+  object-fit: cover;
+  object-position: top;
+  border-radius: 8px;
+}
 .tt-schedule {
   display: grid;
   grid-template-columns: 1fr 1.04fr;

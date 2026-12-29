@@ -207,7 +207,7 @@ test("live bilingual pickup names, overlap, active flags and fee snapshots drive
 });
 
 test("five departures, alternative plans, multi-day minima and airport pickup", async () => {
-  const tours = Array.from({ length: 10 }, (_, i) => normalizeTour({}, i));
+  const tours = Array.from({ length: 13 }, (_, i) => normalizeTour({}, i));
   const config = {
     ...tools,
     tours,
@@ -260,6 +260,23 @@ test("five departures, alternative plans, multi-day minima and airport pickup", 
   assert.equal(airport.choice.pickupId, "hotel");
   assert.equal(airport.choice.planId, undefined);
   assert.match(airport.text, /One-way/);
+  const koKret = await answer("เกาะเกร็ด 10:30 ราคาเท่าไร", 1, current, config);
+  assert.equal(koKret.choice.trip, 11);
+  assert.equal(koKret.choice.slot, "ten-thirty");
+  assert.equal(koKret.departures.length, 7);
+  assert.match(koKret.text, /50% of the total at pickup/);
+  const ancient = await answer(
+    "Ancient City Samut Prakan tickets 10:30",
+    0,
+    koKret.choice,
+    config,
+  );
+  assert.equal(ancient.choice.trip, 12);
+  assert.equal(ancient.choice.slot, "last");
+  assert.match(ancient.text, /Admission tickets are not included/);
+  const market = await answer("เที่ยวอยุธยา + ตลาดน้ำ", 1, current, config);
+  assert.equal(market.choice.planId, "ayothaya-market");
+  assert.match(market.text, /Wat Phanan Choeng/);
 });
 
 test("support hours, permission revocation, transfer, and assignment restrict replies", () => {

@@ -25,24 +25,51 @@ function trip(
     plans: alternative ? [{ id: "alternate", ...route(...alternative) }] : [],
   };
 }
-export const trips = [
-  trip(
-    "ayutthaya",
-    "thailand",
-    ["Ayutthaya Heritage Tour", "เที่ยวเมืองเก่าอยุธยา"],
+export const marketPlan = {
+  id: "ayothaya-market",
+  ...route(
+    ["Luang Pho To + Floating Market", "ไหว้หลวงพ่อโต + ตลาดน้ำอโยธยา"],
     [
+      [
+        "Luang Pho To at Wat Phanan Choeng",
+        "หลวงพ่อโต วัดพนัญเชิงวรวิหาร",
+        14.3439,
+        100.579,
+      ],
+      ["Ayothaya Floating Market", "ตลาดน้ำอโยธยา", 14.3589, 100.5932],
       ["Wat Mahathat", "วัดมหาธาตุ", 14.3568, 100.5677],
-      ["Wat Phra Si Sanphet", "วัดพระศรีสรรเพชญ์", 14.3558, 100.5583],
       ["Wat Chaiwatthanaram", "วัดไชยวัฒนาราม", 14.3431, 100.5417],
     ],
-    [
-      ["Palaces and temples", "พระราชวังและวัดเก่า"],
-      [
-        ["Bang Pa-In Palace", "พระราชวังบางปะอิน", 14.232, 100.578],
-        ["Wat Yai Chai Mongkhon", "วัดใหญ่ชัยมงคล", 14.3453, 100.5923],
-      ],
-    ],
   ),
+};
+export const marketGallery = [
+  "/api/covers/phanan-choeng",
+  "/api/covers/ayothaya-market",
+];
+
+const ayutthaya = trip(
+  "ayutthaya",
+  "thailand",
+  ["Ayutthaya Heritage Tour", "เที่ยวเมืองเก่าอยุธยา"],
+  [
+    ["Wat Mahathat", "วัดมหาธาตุ", 14.3568, 100.5677],
+    ["Wat Phra Si Sanphet", "วัดพระศรีสรรเพชญ์", 14.3558, 100.5583],
+    ["Wat Chaiwatthanaram", "วัดไชยวัฒนาราม", 14.3431, 100.5417],
+  ],
+  [
+    ["Palaces and temples", "พระราชวังและวัดเก่า"],
+    [
+      ["Bang Pa-In Palace", "พระราชวังบางปะอิน", 14.232, 100.578],
+      ["Wat Yai Chai Mongkhon", "วัดใหญ่ชัยมงคล", 14.3453, 100.5923],
+    ],
+  ],
+);
+export const trips = [
+  {
+    ...ayutthaya,
+    plans: [...ayutthaya.plans, marketPlan],
+    gallery: marketGallery,
+  },
   trip(
     "bangkok",
     "bangkok",
@@ -206,6 +233,56 @@ export const trips = [
       ],
     ],
   ),
+  {
+    ...trip(
+      "nonthaburi",
+      "/api/covers/ko-kret",
+      ["Ko Kret by ferry", "นั่งเรือข้ามฟากเที่ยวเกาะเกร็ด"],
+      [
+        ["Wat Sanam Nuea ferry pier", "ท่าเรือวัดสนามเหนือ", 13.9128, 100.4917],
+        [
+          "Leaning pagoda at Wat Poramai Yikawat",
+          "เจดีย์เอียง วัดปรมัยยิกาวาส",
+          13.9127,
+          100.49,
+        ],
+        [
+          "Ko Kret pottery village",
+          "หมู่บ้านเครื่องปั้นดินเผาเกาะเกร็ด",
+          13.9129,
+          100.486,
+        ],
+      ],
+    ),
+    description: [
+      "Ride from Bangkok to Pak Kret and take the ferry across the Chao Phraya. Visit the leaning pagoda and explore the Mon pottery village on foot. Allow time for the ferry back and the drive to Bangkok within your charter.",
+      "รับจากกรุงเทพฯ ไปปากเกร็ด นั่งเรือข้ามฟากแม่น้ำเจ้าพระยาที่ท่าวัดสนามเหนือ ชมเจดีย์เอียงและเดินเที่ยวชุมชนเครื่องปั้นดินเผาชาวมอญ เวลารถเหมารวมช่วงนั่งเรือไปกลับและส่งถึงกรุงเทพฯ",
+    ],
+    baseFare: 1200,
+    discount: 0,
+    durationMinutes: 420,
+    departures: ["07:30", "08:00", "08:30", "09:00", "09:30", "10:00", "10:30"],
+  },
+  {
+    ...trip(
+      "samut-prakan",
+      "/api/covers/ancient-city",
+      ["Ancient City (Muang Boran)", "เที่ยวเมืองโบราณ สมุทรปราการ"],
+      [
+        ["Ancient City entrance", "ทางเข้าเมืองโบราณ", 13.541, 100.6243],
+        ["Sanphet Prasat Palace", "พระที่นั่งสรรเพชญปราสาท", 13.5457, 100.6287],
+        ["Pavilion of the Enlightened", "ศาลาพระอรหันต์", 13.5488, 100.6254],
+      ],
+    ),
+    description: [
+      "Explore the architecture of Thailand in one day, from Sanphet Prasat Palace to the lakeside pavilion. The charter includes the drive back to Bangkok. Admission tickets are not included.",
+      "ชมสถาปัตยกรรมไทยที่เมืองโบราณ ตั้งแต่พระที่นั่งสรรเพชญปราสาทถึงศาลากลางน้ำ เวลารถเหมารวมเดินทางกลับกรุงเทพฯ ราคาไม่รวมค่าบัตรเข้าชม",
+    ],
+    baseFare: 1200,
+    discount: 0,
+    durationMinutes: 420,
+    departures: ["08:30", "09:00", "09:30", "10:00", "10:30"],
+  },
 ];
 export function today() {
   return new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);

@@ -28,6 +28,7 @@ import {
   calendarDate,
   travelDates,
   firstDeparture,
+  validSlot,
   money,
   request,
   tr,
@@ -194,8 +195,12 @@ export default function Passenger({
     : (selection.pickupId ?? quote?.pickupId ?? pickups[0]?.id);
   const pickupItem = pickups.find((p) => p.id === pickupId);
   const pickupAvailable = !!pickupItem;
+  const first = firstDeparture(now, tour);
+  const { minDate, slot: firstSlot } = first;
   const choice: Choice = {
     ...selection,
+    slot: validSlot(selection, tour, first),
+    largeBags: airport ? (selection.largeBags ?? 0) : undefined,
     days: airport
       ? 1
       : Math.max(tour?.minDays ?? 1, Math.min(selection.days ?? 1, 7)),
@@ -205,7 +210,6 @@ export default function Passenger({
     pickupId,
     extra: pickupItem?.extra ?? false,
   };
-  const { minDate, slot: firstSlot } = firstDeparture(now, tour);
   const openForBookings = tour?.active && !tour.archived;
   const privateOk = choice.count <= (tour?.maxPassengers ?? 4);
   const showChat = () => setChat(true);
@@ -534,6 +538,7 @@ export default function Passenger({
               trip,
               slot,
               days: undefined,
+              largeBags: undefined,
               planId: undefined,
               pickupId: selection.pickupId,
             });
@@ -915,7 +920,9 @@ export default function Passenger({
               trip: next.trip,
               count: next.count,
               children: next.children,
-              slot: next.slot,
+              slot: validSlot(next, selected, firstDeparture(now, selected)),
+              largeBags:
+                next.trip === choice.trip ? choice.largeBags : undefined,
               date: next.date,
               days: next.days ?? selected?.minDays ?? 1,
               planId: next.planId,

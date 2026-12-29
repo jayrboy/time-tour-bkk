@@ -52,6 +52,7 @@ export const selectionSchema = z.object({
     .optional(),
   planId: identifier.optional(),
   days: z.int().min(1).max(7).optional(),
+  largeBags: z.int().min(0).max(2).optional(),
 });
 export type Selection = z.infer<typeof selectionSchema>;
 

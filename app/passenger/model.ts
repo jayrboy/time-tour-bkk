@@ -1,5 +1,7 @@
 import {
   bundledCover,
+  clockTime,
+  toMinutes,
   tourSlots,
   type TourSlot,
   tourRates,
@@ -7,6 +9,7 @@ import {
   type CatalogTour,
 } from "../tour-catalog";
 import { defaultPickups, type MasterItem, type Pickup } from "../master-data";
+import { marketGallery, marketPlan } from "../trips";
 
 import { fareBreakdown, amounts } from "../fares";
 export type Tour = CatalogTour;
@@ -30,6 +33,7 @@ export type Config = {
   provinces?: MasterItem[];
 };
 export type Slot = TourSlot;
+export const largeBagCounts = [0, 1, 2] as const;
 export type Choice = {
   trip: number;
   date: string;
@@ -39,6 +43,7 @@ export type Choice = {
   pickupId?: string;
   days?: number;
   planId?: string;
+  largeBags?: number;
   slot: Slot;
 };
 export type Fare = ReturnType<typeof amounts>;
@@ -50,6 +55,7 @@ type PickupSnapshot = {
 };
 export type Quote = Fare &
   PickupSnapshot & {
+    largeBags?: number;
     planName?: string[];
     checkedAt: string;
     expiresAt: string;
@@ -73,6 +79,7 @@ export type Booking = Choice &
     ref: string;
     status: "CONFIRMED" | "CANCELLED";
     payment: "UNPAID";
+    pickupPaymentPercent?: number;
     meetTime: string;
     departureTime: string;
     returnTime: string;
@@ -112,6 +119,15 @@ export function firstDeparture(
     if (+now < meeting - 15 * 60000) return { minDate: date, slot };
   }
   return { minDate: dayAfter(date), slot: "morning" };
+}
+
+export function validSlot(
+  { slot, date }: Pick<Choice, "slot" | "date">,
+  tour: Tour,
+  first: ReturnType<typeof firstDeparture>,
+): Slot {
+  if (tourSlots(tour).includes(slot)) return slot;
+  return date > first.minDate ? "morning" : first.slot;
 }
 
 export function duration(tour: Tour, lang: number) {
@@ -187,6 +203,8 @@ export const rowTimes = tourTimes;
 export type Point = [number, number];
 export type Stop = {
   name: string;
+  image?: string;
+  visitMinutes?: number;
   time: string;
   description: string;
   point: Point;
@@ -220,6 +238,30 @@ export function photo({ image }: Pick<Tour, "image">) {
   );
 }
 
+// Offsets cover 5h15 in Ayutthaya, including the gaps for local travel.
+// Reserve 90 min outbound and 105 min for the trip back to Bangkok.
+const marketVisits = [
+  [0, 45, "Visit the seated Buddha by the river.", "สักการะหลวงพ่อโตริมแม่น้ำ"],
+  [
+    75,
+    180,
+    "Walk the market and take a lunch break.",
+    "เดินตลาดน้ำและพักรับประทานอาหารกลางวัน",
+  ],
+  [
+    205,
+    250,
+    "Explore the old temple and the Buddha head in the tree roots.",
+    "ชมโบราณสถานและเศียรพระในรากไม้",
+  ],
+  [
+    270,
+    315,
+    "Walk the riverside ruins before returning to Bangkok.",
+    "เดินชมวัดริมแม่น้ำก่อนเดินทางกลับกรุงเทพฯ",
+  ],
+] as const;
+
 export function itinerary(
   tour: Tour,
   choice: Pick<Choice, "extra" | "slot" | "pickupId" | "planId">,
@@ -237,6 +279,29 @@ export function itinerary(
     time: "",
     description: "",
   }));
+  const visitMinutes = toMinutes(returnTime) - toMinutes(departureTime) - 195;
+  // Never attach a preset timetable to custom stops or an impractically short charter.
+  if (
+    tour.id === 0 &&
+    route.id === marketPlan.id &&
+    visitMinutes >= 270 &&
+    stops.length === marketVisits.length &&
+    stops.every(({ point }, i) =>
+      point.every((v, j) => v === marketPlan.points[i][j]),
+    )
+  ) {
+    const start = toMinutes(departureTime) + 90;
+    const at = (offset: number) =>
+      start + Math.round((offset * visitMinutes) / 315);
+    stops.forEach((stop, i) => {
+      const [from, until, en, th] = marketVisits[i];
+      stop.time = clockTime(at(from)) + "–" + clockTime(at(until));
+      stop.visitMinutes = at(until) - at(from);
+      stop.description = t(en, th);
+      const image = marketGallery[i];
+      if (image && tour.gallery?.includes(image)) stop.image = photo({ image });
+    });
+  }
   // A private hotel address has no public coordinates. Keep it off the map,
   // including external links, and show it only in the booking details.
   if (pickupId === "hotel" || tour.kind === "airport") return stops;

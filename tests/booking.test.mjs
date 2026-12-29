@@ -10,6 +10,7 @@ import {
   amounts,
 } from "../app/server/booking-rules.ts";
 import { BookingStore } from "../app/server/booking-store.ts";
+import { pickupDue } from "../app/fares.ts";
 
 const rates = {
   version: 1,
@@ -52,6 +53,10 @@ test("round once in satang, including pickup and only for WEB", () => {
   assert.equal(totals(true, {}, "ADMIN").total, 3300);
   assert.equal(totals(false, { baseFare: 1.05 }).discountAmount, 0.11);
   assert.equal(totals(false, { baseFare: 1.05 }).total, 0.94);
+  assert.equal(pickupDue(totals(false).total), 1350);
+  assert.equal(pickupDue(700), 350);
+  assert.equal(pickupDue(1200), 600);
+  assert.equal(pickupDue(100.01), 50.01);
 });
 test("reject invalid calendar dates, selections and insufficient capacity", () => {
   for (const patch of [
@@ -65,9 +70,59 @@ test("reject invalid calendar dates, selections and insufficient capacity", () =
     { children: 4 },
     { slot: "midnight" },
     { extra: "true" },
+    { largeBags: -1 },
+    { largeBags: 3 },
+    { largeBags: 1.5 },
+    { largeBags: "2" },
   ])
     assert.throws(() => selection({ ...option, ...patch }));
   assert.equal(selection({ ...option, count: 4 }).count, 4);
+});
+test("airport luggage is bound to the quote, saved and capped at two per car", async () => {
+  const airport = { active: true, kind: "airport", baseFare: 700 };
+  const choice = {
+    ...option,
+    extra: false,
+    pickupId: "hotel",
+    pickupAddress: "Bangkok test hotel",
+  };
+  for (const channel of ["WEB", "ADMIN"]) {
+    const saved = {};
+    const db = {
+      collection: (name) => ({
+        find: () => ({ toArray: async () => [] }),
+        findOne: async () => saved[name] ?? null,
+        insertOne: async (doc) => {
+          saved[name] = doc;
+        },
+      }),
+    };
+    const store = new BookingStore(
+      db,
+      async () => ({ ...rates, tours: [airport, rates.tours[1]] }),
+      () => new Date("2027-01-13T12:00:00Z"),
+    );
+    store.ready = async () => {};
+    const owner = randomUUID();
+    const quote = (patch) =>
+      store.quote(owner, { ...choice, ...patch }, channel);
+    await assert.rejects(quote({ trip: 1, largeBags: 1 }), { code: "INVALID" });
+    assert.equal((await quote({})).largeBags, 0);
+    assert.equal((await quote({ largeBags: 1 })).largeBags, 1);
+    const { quoteId, largeBags, total } = await quote({ largeBags: 2 });
+    assert.equal(largeBags, 2);
+    assert.equal(total, 700);
+    const form = { ...contact, quoteId, key: randomUUID() };
+    await assert.rejects(
+      store.book(owner, { ...form, largeBags: 1 }, channel),
+      { code: "INVALID" },
+    );
+    const row = await store.book(owner, form, channel);
+    assert.equal(row.largeBags, 2);
+    assert.equal(saved.reservations.largeBags, 2);
+    assert.equal(row.pickupPaymentPercent, 50);
+    assert.equal(row.payment, "UNPAID");
+  }
 });
 test("overlap is independent of route, start time and allocation source", () => {
   const prior = new Set(minutes(option.date, "08:00", "12:00"));

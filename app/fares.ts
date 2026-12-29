@@ -6,6 +6,13 @@ export type PricingConfig = {
 };
 export type Channel = "WEB" | "ADMIN";
 
+export const pickupPaymentPercent = 50;
+
+// The pickup amount is part of the quoted total. Round odd satang up.
+export function pickupDue(totalBaht: number, percent = pickupPaymentPercent) {
+  return Math.round((Math.round(totalBaht * 100) * percent) / 100) / 100;
+}
+
 // Calculate in satang and round once per reservation. A pickup fee applies only once.
 export function fareBreakdown(
   rates: PricingConfig,

@@ -16,6 +16,7 @@ import {
 import { CalendarDays, CarFront, Plus, RefreshCw } from "lucide-react";
 import { api, useAdmin, useResource, useSave } from "./client";
 import { today } from "../trips";
+import { pickupDue, pickupPaymentPercent } from "../fares";
 import {
   tourTimes,
   tourSlots,
@@ -27,6 +28,7 @@ import {
   bangkokTime,
   calendarDate,
   dayAfter,
+  largeBagCounts,
   money,
   type Booking,
   type Quote,
@@ -303,11 +305,22 @@ function Reservation({
           {row.pickupAddress && " · " + row.pickupAddress}
         </p>
         {row.planName?.[lang] && <p>{row.planName[lang]}</p>}
+        {row.largeBags !== undefined && (
+          <p>
+            {t("Large suitcases", "กระเป๋าเดินทางใบใหญ่")} · {row.largeBags}
+          </p>
+        )}
         <p>
           {row.days && row.days > 1 && row.days + t(" days · ", " วัน · ")}
           {row.count} {t("travellers", "คน")} · {t("Children", "เด็ก")}{" "}
           {row.children} · {t("Payment pending", "ยังไม่ได้ชำระเงิน")}
         </p>
+        {confirmed && row.pickupPaymentPercent !== undefined && (
+          <p>
+            {t("Due at pickup", "ชำระเมื่อไปรับ")} ({row.pickupPaymentPercent}%) ·{" "}
+            {money(pickupDue(row.total, row.pickupPaymentPercent), lang)}
+          </p>
+        )}
       </div>
       <details>
         <summary>{row.name || t("Contact details", "ข้อมูลติดต่อ")}</summary>
@@ -476,6 +489,7 @@ function ManualBooking({
             date: data.date,
             count: Number(data.adults) + Number(data.children),
             children: Number(data.children),
+            largeBags: airport ? Number(data.largeBags) : undefined,
             ...pickupFields(pickups, tour, data),
             days: airport ? 1 : Number(data.days ?? minDays),
             ...(data.planId && !airport ? { planId: data.planId } : {}),
@@ -620,6 +634,21 @@ function ManualBooking({
             label={t("Children", "เด็ก")}
             slotProps={{ htmlInput: { min: 0, max: capacity - 1 } }}
           />
+          {airport && (
+            <TextField
+              select
+              name="largeBags"
+              slotProps={{ select: { native: true } }}
+              label={t("Large suitcases (max 2)", "กระเป๋าใบใหญ่ (สูงสุด 2 ใบ)")}
+              defaultValue={0}
+            >
+              {largeBagCounts.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </TextField>
+          )}
         </div>
       </fieldset>
       {quote && (
@@ -632,11 +661,20 @@ function ManualBooking({
               </p>
             )}
             {quote.planName?.[lang] && <p>{quote.planName[lang]}</p>}
+            {quote.largeBags !== undefined && (
+              <p>
+                {t("Large suitcases", "กระเป๋าเดินทางใบใหญ่")} · {quote.largeBags}
+              </p>
+            )}
             {t("Car", "ค่ารถ")} {money(quote.baseFare, lang)} +{" "}
             {t("Pickup", "ค่ารับเพิ่ม")} {money(quote.pickupFee, lang)}
             <h3>
               {t("Total", "ยอดสุทธิ")} · {money(quote.total, lang)}
             </h3>
+            <p>
+              {t("Due at pickup", "ชำระเมื่อไปรับ")} ({pickupPaymentPercent}%) ·{" "}
+              {money(pickupDue(quote.total), lang)}
+            </p>
             <p>
               {t(
                 "Expressway tolls, tollway charges and parking are excluded.",
