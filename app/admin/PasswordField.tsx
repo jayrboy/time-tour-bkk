@@ -50,7 +50,7 @@ export default function PasswordField({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => reveal(!visible)}
               >
-                {visible ? <EyeOff size={20} /> : <Eye size={20} />}
+                {visible ? <Eye size={20} /> : <EyeOff size={20} />}
               </IconButton>
             </InputAdornment>
           ),

@@ -98,13 +98,27 @@ try {
   });
 
   const panel = page.locator(".work");
+  async function checkPasswordIcon(input, visible) {
+    assert.equal(
+      await input.getAttribute("type"),
+      visible ? "text" : "password",
+    );
+    const icon = visible ? ".lucide-eye" : ".lucide-eye-off";
+    assert.equal(
+      await input
+        .locator("..")
+        .locator("button " + icon)
+        .count(),
+      1,
+    );
+  }
   const open = (area, lang) =>
     page.goto(new URL("/admin?area=" + area + "&lang=" + lang, root).href);
   for (const lang of ["th", "en"]) {
     await open("access", lang);
     const field = page.locator('input[name="password"]');
     await field.waitFor();
-    assert.equal(await field.getAttribute("type"), "password");
+    await checkPasswordIcon(field, false);
     if (output)
       await page.screenshot({ path: join(output, "sign-in-" + lang + ".png") });
     await field.fill("test-value");
@@ -113,14 +127,14 @@ try {
         name: lang === "th" ? "แสดงรหัสผ่าน" : "Show password",
       })
       .click();
-    assert.equal(await field.getAttribute("type"), "text");
+    await checkPasswordIcon(field, true);
     assert.equal(await field.inputValue(), "test-value");
     await page
       .getByRole("button", {
         name: lang === "th" ? "ซ่อนรหัสผ่าน" : "Hide password",
       })
       .press("Enter");
-    assert.equal(await field.getAttribute("type"), "password");
+    await checkPasswordIcon(field, false);
     assert.equal(await field.inputValue(), "test-value");
   }
   signedIn = true;
@@ -209,7 +223,11 @@ try {
       await manual.click();
       const user = input(/^Username/);
       const pass = input(/^Password/);
-      assert.equal(await pass.getAttribute("type"), "password");
+      await checkPasswordIcon(pass, false);
+      await connection.getByRole("button", { name: "Show value" }).click();
+      await checkPasswordIcon(pass, true);
+      await connection.getByRole("button", { name: "Hide value" }).click();
+      await checkPasswordIcon(pass, false);
       await input(/^Cluster host/).fill(host);
       await user.fill(probe + "@tour");
       await pass.fill(probe + ":/@?#");
@@ -319,16 +337,16 @@ try {
     if (!th) await page.setViewportSize({ width: 1440, height: 950 });
     for (const name of ["password", "confirmPassword"]) {
       const input = field(name);
-      assert.equal(await input.getAttribute("type"), "password");
+      await checkPasswordIcon(input, false);
       await input.fill(password);
       const eye = input
         .locator("xpath=ancestor::*[.//button][1]")
         .getByRole("button")
         .first();
       await eye.click();
-      assert.equal(await input.getAttribute("type"), "text");
+      await checkPasswordIcon(input, true);
       await eye.click();
-      assert.equal(await input.getAttribute("type"), "password");
+      await checkPasswordIcon(input, false);
       assert.equal(await input.inputValue(), password);
     }
     await submit(th ? "สร้างบัญชี" : "Create account", {

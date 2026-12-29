@@ -134,8 +134,7 @@ try {
   const preview = page.locator(".work").getByRole("img", { name: /QR/i });
   const downloads = page.locator(".work a[download]");
 
-  async function generatePoster(input) {
-    await field.fill(input);
+  async function verifyPoster(input) {
     await preview.waitFor();
     await downloads.first().waitFor();
     assert.equal(await downloads.count(), 1);
@@ -150,6 +149,10 @@ try {
   }
 
   await field.waitFor();
+  const homepage = "https://time-tour-bkk.vercel.app/";
+  assert.equal(await field.inputValue(), homepage);
+  const sample = await verifyPoster(homepage);
+  if (process.env.QR_SAMPLE_PDF) await sample.saveAs(process.env.QR_SAMPLE_PDF);
   const sidebar = page.locator(".admin-navigation");
   const rail = await sidebar.boundingBox();
   const title = await page.locator(".work h1").boundingBox();
@@ -168,9 +171,10 @@ try {
   );
   await page.evaluate(() => window.scrollTo(0, 0));
   assert.equal(await page.locator(".work input").count(), 1);
-  assert.equal(await downloads.count(), 0);
+  assert.equal(await downloads.count(), 1);
   const target = "https://example.org/tours?car=1&lang=th#pickup";
-  await generatePoster(target);
+  await field.fill(target);
+  await verifyPoster(target);
   for (const [name, width] of [
     ["desktop", 1440],
     ["mobile", 360],
@@ -195,7 +199,8 @@ try {
   }
 
   const updated = "https://example.org/tours?car=2&lang=th#จุดรับ";
-  await generatePoster("  " + updated + "  ");
+  await field.fill("  " + updated + "  ");
+  await verifyPoster(updated);
 
   for (const invalid of [
     "javascript:alert(1)",
@@ -216,13 +221,9 @@ try {
   assert.equal(await downloads.count(), 0);
   await page.getByRole("button", { name: "EN", exact: true }).click();
   await page.getByRole("textbox", { name: "Destination URL" }).waitFor();
-  if (process.env.QR_SAMPLE_PDF) {
-    const sample = await generatePoster("https://time-tour-bkk.vercel.app/");
-    await sample.saveAs(process.env.QR_SAMPLE_PDF);
-  }
   assert.deepEqual(errors, []);
   console.log(
-    "Admin loading, sidebar, QR preview, A4 PDF destinations and stale link removal passed",
+    "Admin loading, sidebar, automatic homepage QR, edited previews, A4 PDFs and stale link removal passed",
   );
 } finally {
   await browser.close();

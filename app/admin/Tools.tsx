@@ -219,7 +219,7 @@ function QrPreview({ url, host }: { url: string; host: string }) {
 
 export function QrGenerator() {
   const { t } = useAdmin();
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState("https://time-tour-bkk.vercel.app/");
   const url = value.trim();
   const address = webAddress(url);
   const invalid = !!url && !address;
@@ -228,7 +228,7 @@ export function QrGenerator() {
       <TextField
         type="url"
         label={t("Destination URL", "URL ปลายทาง")}
-        placeholder="https://time-tour-bkk.vercel.app/"
+        placeholder="https://…"
         autoComplete="off"
         value={value}
         onChange={(event) => setValue(event.target.value)}
@@ -240,8 +240,8 @@ export function QrGenerator() {
                 "กรอก URL ที่ขึ้นต้นด้วย http:// หรือ https:// โดยไม่ใส่ชื่อผู้ใช้หรือรหัสผ่านในลิงก์",
               )
             : t(
-                "Paste a link to preview the printable QR guide.",
-                "วางลิงก์เพื่อดูตัวอย่างป้าย QR พร้อมวิธีใช้งาน",
+                "Change the URL to update the QR code and PDF automatically.",
+                "เมื่อเปลี่ยน URL ระบบจะสร้าง QR Code และ PDF ใหม่ให้อัตโนมัติ",
               )
         }
         slotProps={{
