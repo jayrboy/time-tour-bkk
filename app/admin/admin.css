@@ -132,6 +132,15 @@
   margin: 10vh auto;
   padding: 36px;
 }
+.tt-admin .login[hidden] {
+  display: none;
+}
+.tt-admin .login-progress {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  margin: auto;
+}
 .tt-admin .login input::-ms-reveal {
   display: none;
 }

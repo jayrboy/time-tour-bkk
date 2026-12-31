@@ -41,10 +41,11 @@ try {
     writes = [];
   const probe = randomUUID();
   let signedIn = false;
+  let login, session;
   let stats = storage,
     accounts;
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.route("**/*", (route) => {
+  await page.route("**/*", async (route) => {
     const request = route.request(),
       url = new URL(request.url());
     if (
@@ -62,7 +63,13 @@ try {
     if (url.pathname === "/api/admin" && request.method() === "POST") {
       const body = request.postDataJSON();
       switch (body.action) {
+        case "login":
+          signedIn = await login.promise;
+          return signedIn
+            ? route.fulfill({ json: { ok: true } })
+            : route.fulfill({ status: 401, json: { error: "CREDENTIALS" } });
         case "session":
+          if (signedIn && session) await session.promise;
           if (!signedIn)
             return route.fulfill({ status: 401, json: { error: "LOGIN" } });
           return route.fulfill({
@@ -136,8 +143,32 @@ try {
       .press("Enter");
     await checkPasswordIcon(field, false);
     assert.equal(await field.inputValue(), "test-value");
+    login = Promise.withResolvers();
+    await page.locator('input[name="id"]').fill("admin");
+    await field.press("Enter");
+    const progress = page.getByText(
+      lang === "th" ? "กำลังเข้าสู่ระบบ…" : "Signing in…",
+    );
+    await progress.waitFor();
+    assert.equal(await field.isVisible(), false);
+    login.resolve(false);
+    await field.waitFor();
+    assert.equal(await field.inputValue(), "");
+    await page.locator('.MuiAlert-root').waitFor();
   }
-  signedIn = true;
+  login = Promise.withResolvers();
+  session = Promise.withResolvers();
+  accounts = [];
+  await page.locator('input[name="password"]').fill("test-value");
+  await page.locator('.login button[type="submit"]').click();
+  const sessionRequest = page.waitForRequest(
+    (req) => req.url().endsWith("/api/admin") && req.postDataJSON().action === "session",
+  );
+  login.resolve(true);
+  await sessionRequest;
+  assert.ok(await page.getByText("Signing in…").isVisible());
+  session.resolve();
+  await panel.waitFor();
   async function checkLayout(name) {
     for (const [device, width] of [
       ["desktop", 1440],

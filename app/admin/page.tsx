@@ -132,6 +132,7 @@ function Workspace() {
   );
 }
 export default function Admin() {
+  const [signingIn, setSigningIn] = useState(false);
   const [loginAttempt, setLoginAttempt] = useState(0);
   const [session, setSession] = useState<Session | null>(),
     [lang, setLang] = useState(0),
@@ -219,6 +220,12 @@ export default function Admin() {
           </Button>
         )}
       </div>
+      {signingIn && (
+        <div className="login-progress" role="status">
+          <CircularProgress aria-hidden="true" />
+          {t("Signing in…", "กำลังเข้าสู่ระบบ…")}
+        </div>
+      )}
       {session === undefined ? (
         <CircularProgress aria-label={t("Loading", "กำลังโหลด")} />
       ) : session ? (
@@ -228,8 +235,12 @@ export default function Admin() {
       ) : (
         <form
           className="login"
+          hidden={signingIn}
           onSubmit={async (e) => {
             e.preventDefault();
+            if (signingIn) return;
+            setSigningIn(true);
+            setMessage("");
             setLoginAttempt((attempt) => attempt + 1);
             const fields = Object.fromEntries(new FormData(e.currentTarget));
             try {
@@ -237,6 +248,8 @@ export default function Admin() {
               setSession(await api<Session>("session"));
             } catch (e) {
               notify(e);
+            } finally {
+              setSigningIn(false);
             }
           }}
         >
