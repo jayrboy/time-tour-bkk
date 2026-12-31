@@ -234,7 +234,7 @@ export default function PassengerChat(props: Props) {
           <span>
             {room
               ? bot && !data?.ai
-                ? t("AI is unavailable", "AI ปิดให้บริการ")
+                ? t("Automatic replies are off", "ปิดการตอบอัตโนมัติอยู่")
                 : label(room.status, lang)
               : t("Trip support", "ช่วยวางแผนทริป")}
           </span>
@@ -338,8 +338,8 @@ export default function PassengerChat(props: Props) {
                   />
                 }
                 label={t(
-                  "Include this AI conversation",
-                  "แชร์ประวัติการสนทนากับ AI ครั้งนี้ด้วย",
+                  "Include this conversation with the assistant",
+                  "แชร์ประวัติการสนทนากับผู้ช่วยครั้งนี้ด้วย",
                 )}
               />
               <div className={styles.chips}>
@@ -396,7 +396,7 @@ export default function PassengerChat(props: Props) {
           (data?.ai || room.status !== "HUMAN") && (
             <Button size="small" onClick={() => act("resume")}>
               {data?.ai
-                ? t("Return to AI", "กลับไปคุยกับ AI")
+                ? t("Return to assistant", "กลับไปคุยกับผู้ช่วย")
                 : t("Leave queue", "ออกจากคิว")}
             </Button>
           )}

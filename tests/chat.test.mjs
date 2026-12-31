@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answer } from "../app/server/chatAssistant.ts";
+import { answer, chatAssistant } from "../app/server/chatAssistant.ts";
 import { defaultPickups } from "../app/master-data.ts";
 import { normalizeTour } from "../app/tour-catalog.ts";
 import { canAct, queueState, staffHistory } from "../app/server/chatPolicy.ts";
@@ -319,4 +319,25 @@ test("staff transcript includes only messages explicitly shared with support", (
     staffHistory(messages).map((m) => m.id),
     ["2", "3"],
   );
+});
+
+test("external AI requires explicit opt-in and a provider", async () => {
+  const previous = process.env.TTB_AI_ENABLED;
+  const provider = async () => { throw new Error("Unexpected AI request"); };
+  const args = ["show all tours", 0, current, tools];
+  try {
+    delete process.env.TTB_AI_ENABLED;
+    const local = await answer(...args);
+    assert.deepEqual(await chatAssistant(provider).answer(...args), local);
+    for (const value of ["false", "", "1", "yes"]) {
+      process.env.TTB_AI_ENABLED = value;
+      assert.deepEqual(await chatAssistant(provider).answer(...args), local);
+    }
+    process.env.TTB_AI_ENABLED = "true";
+    assert.equal(chatAssistant(provider).answer, provider);
+    assert.deepEqual(await answer(...args), local);
+  } finally {
+    if (previous === undefined) delete process.env.TTB_AI_ENABLED;
+    else process.env.TTB_AI_ENABLED = previous;
+  }
 });

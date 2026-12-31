@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { chatAssistant } from "../../server/chatAssistant";
 import {
   login,
   logout,
@@ -138,7 +139,7 @@ export async function POST(req: NextRequest) {
         latency: Math.round(performance.now() - start),
         environment,
         email: await emailStatus(),
-        ai: "Rules-based",
+        ai: chatAssistant().status,
       });
     }
     if (!admin) return denied();

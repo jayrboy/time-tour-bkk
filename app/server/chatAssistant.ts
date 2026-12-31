@@ -199,8 +199,22 @@ function parseChoice(
   return result;
 }
 
+// The existing settings.ai flag controls automatic replies, including local rules.
+// External providers must also be explicitly enabled for this deployment.
+export function chatAssistant(provider?: typeof rulesAnswer) {
+  if (process.env.TTB_AI_ENABLED !== "true")
+    return { answer: rulesAnswer, status: "Off · Local rules" };
+  if (!provider)
+    return { answer: rulesAnswer, status: "No provider · Local rules" };
+  return { answer: provider, status: "Enabled" };
+}
+
+export function answer(...args: Parameters<typeof rulesAnswer>) {
+  return chatAssistant().answer(...args);
+}
+
 // Only the reply is in English. The passenger's UI and support language stay independent.
-export async function answer(
+async function rulesAnswer(
   raw: string,
   _language: number,
   input: Choice,

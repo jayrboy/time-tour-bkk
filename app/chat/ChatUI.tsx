@@ -33,7 +33,7 @@ export async function chatRequest<T>(query = "", body?: object): Promise<T> {
 export function label(status: Status, lang: number) {
   const t = tr(lang);
   return {
-    BOT: t("AI trip assistant", "ผู้ช่วย AI วางแผนทริป"),
+    BOT: t("Trip assistant", "ผู้ช่วยวางแผนทริป"),
     WAITING: t("Waiting for a team member", "ส่งคำขอแล้ว กำลังรอเจ้าหน้าที่"),
     OFFLINE: t(
       "Team offline · Leave a message",
@@ -152,7 +152,7 @@ export function Thread({
           <div key={msg.id} className={mine ? styles.mine : styles.bubble}>
             <div className={styles.meta}>
               {msg.by === "AI"
-                ? "TimeTourBKK · AI"
+                ? t("TimeTourBKK · Assistant", "TimeTourBKK · ผู้ช่วย")
                 : msg.by === "staff"
                   ? t("Staff · ", "เจ้าหน้าที่ · ") + msg.name
                   : staff
